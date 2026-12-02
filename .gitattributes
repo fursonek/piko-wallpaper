@@ -1,0 +1,6 @@
+# Store text with LF everywhere; Windows checkouts convert as their git is configured.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary
+*.nsh text eol=crlf
