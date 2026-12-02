@@ -101,7 +101,7 @@ pub fn render_shader_preview(
         pixels.extend_from_slice(&row[..row_bytes as usize]);
     }
     // The shader's alpha is not meaningful; thumbnails are opaque.
-    for pixel in pixels.chunks_exact_mut(4) {
+    for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel[3] = 255;
     }
     RgbaImage::from_raw(width, height, pixels)

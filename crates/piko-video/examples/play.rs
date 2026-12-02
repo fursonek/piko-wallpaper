@@ -260,7 +260,9 @@ mod win {
         }
         // Average brightness, a quick "not black" check.
         let mean = pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .map(|p| u64::from(p[0]) + u64::from(p[1]) + u64::from(p[2]))
             .sum::<u64>() as f64
             / (f64::from(w) * f64::from(h) * 3.0);
