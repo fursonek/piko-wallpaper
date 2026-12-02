@@ -1,0 +1,10 @@
+spec = 1
+id = "piko.snowfall"
+name = "Snowfall"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "Soft flakes drifting past at four depths on a still winter night."
+type = "shader"
+entry = "main.wgsl"
+tags = ["weather", "winter", "calm"]

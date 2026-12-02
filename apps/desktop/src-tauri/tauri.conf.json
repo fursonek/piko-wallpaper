@@ -1,0 +1,73 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Piko Wallpaper",
+  "mainBinaryName": "piko-wallpaper",
+  "version": "0.1.0",
+  "identifier": "dev.piko.wallpaper",
+  "build": {
+    "beforeDevCommand": "node scripts/prepare-sidecars.mjs --debug && pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "node scripts/prepare-sidecars.mjs && pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "withGlobalTauri": false,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Piko Wallpaper",
+        "width": 1100,
+        "height": 720,
+        "minWidth": 860,
+        "minHeight": 560,
+        "center": true,
+        "visible": false,
+        "dragDropEnabled": true,
+        "decorations": false,
+        "shadow": true,
+        "transparent": true,
+        "windowEffects": { "effects": ["acrylic"], "color": "#16161E96" }
+      }
+    ],
+    "security": {
+      "csp": {
+        "default-src": "'self'",
+        "img-src": "'self' asset: http://asset.localhost data: blob:",
+        "media-src": "'self' asset: http://asset.localhost blob:",
+        "style-src": "'self' 'unsafe-inline'",
+        "script-src": "'self'",
+        "connect-src": "ipc: http://ipc.localhost"
+      },
+      "assetProtocol": {
+        "enable": true,
+        "scope": []
+      }
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["nsis"],
+    "externalBin": ["binaries/piko-daemon", "binaries/piko"],
+    "publisher": "Piko Wallpaper contributors",
+    "homepage": "https://github.com/fursonek/piko-wallpaper",
+    "longDescription": "Live wallpapers for your desktop: shaders, videos and images, light on resources. Free and open source.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "windows/hooks.nsh",
+        "languages": ["English", "Polish"],
+        "displayLanguageSelector": false
+      }
+    },
+    "category": "Utility",
+    "shortDescription": "Live wallpapers, light and simple",
+    "copyright": "Piko Wallpaper contributors, GPL-3.0-or-later",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ]
+  }
+}

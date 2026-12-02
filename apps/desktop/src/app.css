@@ -1,0 +1,385 @@
+@import 'tailwindcss';
+
+/*
+  Design language: Windows 11 materials.
+
+  The window itself is translucent: Windows draws the blurred desktop behind it (Acrylic or
+  Mica, chosen in Settings), so the app is always tinted by the wallpaper it manages. On top
+  of that sit thin translucent layers: the sidebar is the bare material, the content pane is
+  one step more opaque, cards one step more again. Things that float above content (the
+  details sheet, menus, toasts) are real glass: blurred, edged with a highlight, shadowed.
+
+  `data-backdrop` on <html> is "acrylic", "mica" or "solid" (see theme.svelte.ts).
+*/
+:root {
+  --bg: #16171c;
+  --window-fill: rgb(16 16 22 / 0.22);
+  --pane: rgb(255 255 255 / 0.04);
+  --surface: rgb(255 255 255 / 0.055);
+  --surface-2: rgb(255 255 255 / 0.09);
+  --surface-3: rgb(255 255 255 / 0.15);
+  --border: rgb(255 255 255 / 0.08);
+  --border-strong: rgb(255 255 255 / 0.17);
+  --text: #f4f4f7;
+  --text-muted: #c4c4cf;
+  --text-faint: #9a9aa9;
+  --accent: #6672f5;
+  --accent-hover: #7b86ff;
+  --accent-fg: #aeb5ff;
+  --accent-soft: rgb(124 134 255 / 0.22);
+  --on-accent: #ffffff;
+  --success: #5fd68a;
+  --warning: #f0c14a;
+  --danger: #ff7d74;
+  --danger-soft: rgb(255 125 116 / 0.15);
+  --ring: #aeb5ff;
+  --glass: rgb(40 41 52 / 0.7);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.16), inset 0 0 0 1px rgb(255 255 255 / 0.04);
+  --shadow-float: 0 24px 60px -20px rgb(0 0 0 / 0.65), 0 4px 14px -4px rgb(0 0 0 / 0.35);
+  --shadow-lift: 0 16px 34px -16px rgb(0 0 0 / 0.7);
+  --display-1: #35c2d6;
+  --display-2: #e667ad;
+  --display-3: #ecc13a;
+  --display-4: #5fd68a;
+  --display-5: #f08350;
+  --display-6: #9a9aff;
+  color-scheme: dark;
+}
+
+:root[data-theme='light'] {
+  --bg: #f1f2f6;
+  --window-fill: rgb(246 247 251 / 0.3);
+  --pane: rgb(255 255 255 / 0.5);
+  --surface: rgb(255 255 255 / 0.62);
+  --surface-2: rgb(0 0 0 / 0.055);
+  --surface-3: rgb(0 0 0 / 0.1);
+  --border: rgb(0 0 0 / 0.08);
+  --border-strong: rgb(0 0 0 / 0.17);
+  --text: #17181d;
+  --text-muted: #4a4b57;
+  --text-faint: #696a78;
+  --accent: #4f5be6;
+  --accent-hover: #3f4bd6;
+  --accent-fg: #3d49d0;
+  --accent-soft: rgb(79 91 230 / 0.14);
+  --on-accent: #ffffff;
+  --success: #1f9a4e;
+  --warning: #a97c00;
+  --danger: #d23f34;
+  --danger-soft: rgb(210 63 52 / 0.1);
+  --ring: #4f5be6;
+  --glass: rgb(252 252 254 / 0.78);
+  --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 0 0 1px rgb(255 255 255 / 0.4);
+  --shadow-float: 0 24px 50px -22px rgb(30 30 60 / 0.35), 0 4px 14px -4px rgb(30 30 60 / 0.14);
+  --shadow-lift: 0 16px 30px -16px rgb(30 30 60 / 0.4);
+  --display-1: #1596a8;
+  --display-2: #c93d8a;
+  --display-3: #b88d00;
+  --display-4: #2f9a52;
+  --display-5: #cf5a26;
+  --display-6: #6464e0;
+  color-scheme: light;
+}
+
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme='dark']) {
+    --bg: #f1f2f6;
+    --window-fill: rgb(246 247 251 / 0.3);
+    --pane: rgb(255 255 255 / 0.5);
+    --surface: rgb(255 255 255 / 0.62);
+    --surface-2: rgb(0 0 0 / 0.055);
+    --surface-3: rgb(0 0 0 / 0.1);
+    --border: rgb(0 0 0 / 0.08);
+    --border-strong: rgb(0 0 0 / 0.17);
+    --text: #17181d;
+    --text-muted: #4a4b57;
+    --text-faint: #696a78;
+    --accent: #4f5be6;
+    --accent-hover: #3f4bd6;
+    --accent-fg: #3d49d0;
+    --accent-soft: rgb(79 91 230 / 0.14);
+    --on-accent: #ffffff;
+    --success: #1f9a4e;
+    --warning: #a97c00;
+    --danger: #d23f34;
+    --danger-soft: rgb(210 63 52 / 0.1);
+    --ring: #4f5be6;
+    --glass: rgb(252 252 254 / 0.78);
+    --glass-edge: inset 0 1px 0 rgb(255 255 255 / 0.9), inset 0 0 0 1px rgb(255 255 255 / 0.4);
+    --shadow-float: 0 24px 50px -22px rgb(30 30 60 / 0.35), 0 4px 14px -4px rgb(30 30 60 / 0.14);
+    --shadow-lift: 0 16px 30px -16px rgb(30 30 60 / 0.4);
+    --display-1: #1596a8;
+    --display-2: #c93d8a;
+    --display-3: #b88d00;
+    --display-4: #2f9a52;
+    --display-5: #cf5a26;
+    --display-6: #6464e0;
+    color-scheme: light;
+  }
+}
+
+/* Without a system material behind the window, the window paints its own background. */
+:root[data-backdrop='solid'] {
+  --window-fill: var(--bg);
+}
+:root[data-backdrop='mica'] {
+  --window-fill: transparent;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-pane: var(--pane);
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+  --color-line: var(--border);
+  --color-line-strong: var(--border-strong);
+  --color-fg: var(--text);
+  --color-muted: var(--text-muted);
+  --color-faint: var(--text-faint);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --shadow-float: var(--shadow-float);
+  --shadow-lift: var(--shadow-lift);
+  --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+  --font-display: 'Segoe UI Variable Display', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-spring: cubic-bezier(0.34, 1.45, 0.5, 1);
+  --radius-xs: 3px;
+  --radius-sm: 5px;
+  --radius-md: 7px;
+  --radius-lg: 9px;
+  --radius-xl: 12px;
+  --radius-2xl: 16px;
+  --radius-3xl: 20px;
+}
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+    background: transparent;
+  }
+  body {
+    margin: 0;
+    background: var(--window-fill);
+    color: var(--text);
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    overflow: hidden;
+    user-select: none;
+    cursor: default;
+  }
+  #app {
+    height: 100%;
+  }
+  input,
+  textarea {
+    user-select: text;
+    caret-color: var(--accent-fg);
+  }
+  button {
+    cursor: default;
+  }
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--accent-soft);
+  }
+  ::-webkit-scrollbar {
+    width: 12px;
+    height: 12px;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--surface-3);
+    border-radius: 999px;
+    border: 4px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--border-strong);
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+}
+
+@layer components {
+  .display {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.012em;
+  }
+
+  /* Glass: for what floats above the content. */
+  .glass {
+    background: var(--glass);
+    border: 1px solid var(--border-strong);
+    box-shadow: var(--glass-edge), var(--shadow-float);
+    -webkit-backdrop-filter: blur(28px) saturate(170%);
+    backdrop-filter: blur(28px) saturate(170%);
+  }
+  /* A highlight that follows the pointer; the element sets --mx / --my in pixels. */
+  .sheen {
+    background: radial-gradient(
+      260px circle at var(--mx, 50%) var(--my, 0%),
+      rgb(255 255 255 / 0.2),
+      transparent 62%
+    );
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    height: 2rem;
+    padding: 0 0.85rem;
+    border-radius: 7px;
+    border: 1px solid transparent;
+    font-weight: 550;
+    font-size: 13px;
+    white-space: nowrap;
+    transition:
+      background-color 140ms ease,
+      border-color 140ms ease,
+      color 140ms ease,
+      box-shadow 180ms ease,
+      transform 220ms var(--ease-spring);
+  }
+  .btn:disabled {
+    opacity: 0.45;
+    pointer-events: none;
+  }
+  .btn:active {
+    transform: scale(0.96);
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: var(--on-accent);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.22),
+      0 6px 16px -8px var(--accent);
+  }
+  .btn-primary:hover {
+    background: var(--accent-hover);
+    box-shadow:
+      inset 0 1px 0 rgb(255 255 255 / 0.26),
+      0 10px 22px -8px var(--accent);
+  }
+  .btn-secondary {
+    background: var(--surface-2);
+    border-color: var(--border);
+    color: var(--text);
+  }
+  .btn-secondary:hover {
+    background: var(--surface-3);
+    border-color: var(--border-strong);
+  }
+  .btn-ghost {
+    color: var(--text-muted);
+  }
+  .btn-ghost:hover {
+    background: var(--surface-2);
+    color: var(--text);
+  }
+  .btn-danger {
+    color: var(--danger);
+  }
+  .btn-danger:hover {
+    background: var(--danger-soft);
+  }
+  .btn-icon {
+    width: 2rem;
+    padding: 0;
+  }
+  .input {
+    height: 2rem;
+    border-radius: 7px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-bottom-color: var(--border-strong);
+    padding: 0 0.7rem;
+    color: var(--text);
+    font-size: 13px;
+    transition:
+      border-color 140ms ease,
+      background-color 140ms ease,
+      box-shadow 140ms ease;
+  }
+  .input::placeholder {
+    color: var(--text-faint);
+  }
+  .input:hover {
+    background: var(--surface-2);
+  }
+  .input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+  select.input option {
+    background: var(--bg);
+    color: var(--text);
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .label-caps {
+    font-family: var(--font-display);
+    font-size: 14px;
+    font-weight: 600;
+    color: var(--text);
+  }
+  /* The numbered badge that identifies a display everywhere in the app. */
+  .display-chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.1rem;
+    height: 1.1rem;
+    padding: 0 0.25rem;
+    border-radius: 5px;
+    background: var(--chip, var(--text-muted));
+    color: #111111;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+  }
+}
+
+/* A new wallpaper arrives on a display with a soft wipe. */
+@keyframes take-to-air {
+  from {
+    clip-path: inset(0 100% 0 0);
+    filter: brightness(1.6);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+    filter: brightness(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+  }
+}

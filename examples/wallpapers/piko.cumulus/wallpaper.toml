@@ -1,0 +1,10 @@
+spec = 1
+id = "piko.cumulus"
+name = "Cumulus"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "Fair-weather clouds drifting across a bright afternoon sky."
+type = "shader"
+entry = "main.wgsl"
+tags = ["nature", "sky", "bright"]

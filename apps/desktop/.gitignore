@@ -1,0 +1,5 @@
+node_modules
+dist
+
+# Engine and CLI binaries copied in by scripts/prepare-sidecars.mjs
+src-tauri/binaries/

@@ -1,0 +1,10 @@
+spec = 1
+id = "piko.prism"
+name = "Prism"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "A field of slowly shifting crystal cells with glowing seams."
+type = "shader"
+entry = "main.wgsl"
+tags = ["abstract", "geometric", "colorful"]

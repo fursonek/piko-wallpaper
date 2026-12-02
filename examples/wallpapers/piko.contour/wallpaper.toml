@@ -1,0 +1,10 @@
+spec = 1
+id = "piko.contour"
+name = "Contour"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "A topographic map whose terrain shifts slowly, like dunes."
+type = "shader"
+entry = "main.wgsl"
+tags = ["minimal", "lines", "map"]

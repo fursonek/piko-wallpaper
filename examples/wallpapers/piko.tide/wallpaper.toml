@@ -1,0 +1,10 @@
+spec = 1
+id = "piko.tide"
+name = "Tide"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "Rolling layers of water under a low sun."
+type = "shader"
+entry = "main.wgsl"
+tags = ["nature", "ocean", "sunset"]

@@ -1,0 +1,27 @@
+[package]
+name = "piko-daemon"
+description = "The Piko Wallpaper background engine"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+piko-core.workspace = true
+piko-ipc.workspace = true
+piko-platform.workspace = true
+piko-render.workspace = true
+piko-rules.workspace = true
+piko-video.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tray-icon = "0.27"
+image.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_Registry"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,42 @@
+# Changelog
+
+All notable changes to Piko Wallpaper are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/). Until 1.0, minor versions may break the wallpaper
+format and the IPC protocol.
+
+## [0.1.0] - unreleased
+
+The first version. Windows 10 and 11.
+
+### Added
+
+- The engine (`piko-daemon`): a background process that shows wallpapers behind the desktop
+  icons, one window per display, including the desktop layout of Windows 11 24H2 and later.
+- Shader wallpapers written in WGSL, with time, resolution and cursor inputs.
+- Video wallpapers through Media Foundation, with hardware decoding and looping.
+- Image wallpapers with four fit modes: cover, contain, stretch and center.
+- Playback rules that pause or throttle wallpapers when a fullscreen or maximized window
+  covers a display, on battery, in battery saver, when the session is locked or remote, and
+  while chosen apps are running.
+- A frame-rate limit, and a separate limit for the throttled state.
+- 18 bundled shader wallpapers. New ones added in later versions install themselves;
+  wallpapers you delete stay deleted.
+- Thumbnails rendered automatically for shader wallpapers.
+- The desktop app: library with search and type filters, a to-scale view of the displays,
+  drag a wallpaper onto a display, import by dropping files, settings, light and dark themes,
+  Acrylic, Mica or solid window backdrop, English and Polish.
+- The `piko` command line, with `--json` output for scripting.
+- A notification-area icon to open the app, pause and quit.
+- Start with Windows (off by default).
+- An installer that installs for the current user without administrator rights.
+
+### Known limitations
+
+- The installer is not code-signed, so SmartScreen warns on first run.
+- Looping video has a brief hitch (about two frames) at the loop point.
+- No HDR output; HDR videos are tone-mapped by the system decoder.
+- Wallpaper properties declared in a manifest are parsed but cannot be changed in the app yet.
+- Web and scene wallpapers are defined in the format but not implemented.
+
+[0.1.0]: https://github.com/fursonek/piko-wallpaper/releases/tag/v0.1.0

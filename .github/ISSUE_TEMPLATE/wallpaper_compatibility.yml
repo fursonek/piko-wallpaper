@@ -1,0 +1,69 @@
+name: Wallpaper compatibility
+description: A wallpaper or media file does not import, display or play correctly.
+labels: ["compatibility", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Only share wallpapers you are allowed to redistribute. If you cannot attach the file,
+        describe where it comes from.
+  - type: dropdown
+    id: type
+    attributes:
+      label: Wallpaper type
+      options:
+        - image
+        - video
+        - shader
+        - web
+        - scene
+        - imported from another wallpaper application
+        - not sure
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where does it fail?
+      options:
+        - Import (`piko import` / drag and drop)
+        - Displaying or playback
+        - Performance (CPU, GPU or memory use)
+        - Properties or permissions
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: What happens?
+      description: Include any error message, and what you expected to see.
+    validations:
+      required: true
+  - type: textarea
+    id: media
+    attributes:
+      label: File details
+      description: |
+        For video: container, codec, resolution and frame rate (for example from MediaInfo).
+        For packages: the `wallpaper.toml` manifest. For shaders: the source or a link.
+      render: text
+  - type: input
+    id: source
+    attributes:
+      label: Link or attachment
+      description: Where the wallpaper can be obtained, if it is public.
+  - type: input
+    id: version
+    attributes:
+      label: Piko Wallpaper version
+      description: Output of `piko --version`, or the commit hash.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: OS build and GPU
+      placeholder: Windows 11 24H2, Intel Iris Xe
+    validations:
+      required: true

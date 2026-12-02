@@ -1,0 +1,10 @@
+spec = 1
+id = "piko.outrun"
+name = "Outrun"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "An endless neon grid rolling toward a striped sun."
+type = "shader"
+entry = "main.wgsl"
+tags = ["retro", "neon", "synthwave"]

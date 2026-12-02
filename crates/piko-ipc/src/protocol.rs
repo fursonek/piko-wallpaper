@@ -1,0 +1,135 @@
+use std::path::PathBuf;
+
+use piko_core::config::{General, Playback};
+use piko_core::{Config, FitMode, WallpaperEntry};
+use serde::{Deserialize, Serialize};
+
+/// Bumped on every incompatible protocol change.
+pub const PROTOCOL_VERSION: u32 = 1;
+
+/// A request from a client. Serialized as `{"method": "...", "params": {...}}`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "method", content = "params", rename_all = "snake_case")]
+pub enum Request {
+    /// Daemon version, playback state and monitors.
+    Status,
+    /// All installed wallpapers.
+    ListWallpapers,
+    /// Assign a wallpaper to one monitor, or to every monitor when `monitor` is `None`.
+    SetWallpaper {
+        wallpaper: String,
+        monitor: Option<String>,
+    },
+    /// Remove the wallpaper from one monitor, or from every monitor when `monitor` is `None`.
+    ClearWallpaper {
+        monitor: Option<String>,
+    },
+    /// Import a media file or wallpaper directory into the library.
+    Import {
+        path: PathBuf,
+    },
+    /// Delete a wallpaper from the library.
+    Remove {
+        wallpaper: String,
+    },
+    /// Pause every wallpaper until [`Request::Resume`].
+    Pause,
+    Resume,
+    GetConfig,
+    /// Replace the whole configuration and apply it.
+    SetConfig {
+        config: Box<Config>,
+    },
+    /// Replace the general and playback settings, leaving monitor assignments untouched.
+    /// Clients that edit settings use this rather than [`Request::SetConfig`], so they cannot
+    /// overwrite a wallpaper change made elsewhere in the meantime.
+    UpdateSettings {
+        general: General,
+        playback: Playback,
+    },
+    /// Set how wallpapers are fitted on one monitor, or on every monitor when `monitor` is
+    /// `None`.
+    SetFit {
+        fit: FitMode,
+        monitor: Option<String>,
+    },
+    /// Stop the daemon.
+    Shutdown,
+}
+
+/// The daemon's answer. Serialized as `{"result": "...", "data": ...}`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "result", content = "data", rename_all = "snake_case")]
+pub enum Response {
+    Ok,
+    Status(Status),
+    Wallpapers(Vec<WallpaperEntry>),
+    Wallpaper(Box<WallpaperEntry>),
+    Config(Box<Config>),
+    Error { message: String },
+}
+
+impl Response {
+    pub fn error(err: impl std::fmt::Display) -> Self {
+        Self::Error { message: err.to_string() }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Status {
+    pub version: String,
+    pub protocol: u32,
+    /// `true` when the user paused playback manually.
+    pub paused: bool,
+    pub monitors: Vec<MonitorStatus>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct MonitorStatus {
+    /// Stable monitor id, usable as a key in `Config::monitors`.
+    pub id: String,
+    /// Human-readable name.
+    pub name: String,
+    pub x: i32,
+    pub y: i32,
+    pub width: u32,
+    pub height: u32,
+    pub refresh_hz: u32,
+    pub scale: f32,
+    pub primary: bool,
+    /// Id of the wallpaper currently shown, if any.
+    pub wallpaper: Option<String>,
+    /// How wallpapers are fitted on this monitor.
+    #[serde(default)]
+    pub fit: FitMode,
+    pub state: PlaybackState,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PlaybackState {
+    Running,
+    Throttled,
+    Paused,
+    /// No wallpaper assigned.
+    Idle,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn wire_format_is_stable() {
+        let json =
+            serde_json::to_string(&Request::SetWallpaper { wallpaper: "a".into(), monitor: None })
+                .unwrap();
+        assert_eq!(json, r#"{"method":"set_wallpaper","params":{"wallpaper":"a","monitor":null}}"#);
+        assert_eq!(serde_json::to_string(&Request::Status).unwrap(), r#"{"method":"status"}"#);
+        assert_eq!(serde_json::to_string(&Response::Ok).unwrap(), r#"{"result":"ok"}"#);
+        assert_eq!(
+            serde_json::to_string(&Response::error("x")).unwrap(),
+            r#"{"result":"error","data":{"message":"x"}}"#
+        );
+    }
+}

@@ -1,0 +1,23 @@
+[package]
+name = "piko-cli"
+description = "Command-line client for the Piko Wallpaper daemon"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "piko"
+path = "src/main.rs"
+
+[dependencies]
+piko-core.workspace = true
+piko-ipc.workspace = true
+anyhow.workspace = true
+serde_json.workspace = true
+clap.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

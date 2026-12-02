@@ -1,0 +1,655 @@
+//! The engine: one thread that owns every wallpaper window, renders them and answers IPC.
+
+use std::collections::HashSet;
+use std::sync::Arc;
+use std::sync::mpsc::Receiver;
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, bail};
+use piko_core::config::ALL_MONITORS;
+use piko_core::{Config, FitMode, Library, WallpaperEntry, WallpaperKind, paths};
+use piko_ipc::{MonitorStatus, PROTOCOL_VERSION, PlaybackState, Request, Response, Status};
+use piko_platform::{MonitorInfo, Pump, WallpaperWindow};
+use piko_render::{FrameInput, Gpu, WallpaperSurface};
+use piko_rules::geometry::Rect;
+use piko_rules::probe::{MonitorArea, ProbeOptions, Prober};
+use piko_rules::{Action, RuleEngine};
+use piko_video::{VideoOptions, VideoPlayer};
+
+use crate::Command;
+use crate::tray::{Tray, TrayAction};
+
+/// How often system state (monitors, shell, playback rules) is re-evaluated.
+const TICK: Duration = Duration::from_secs(1);
+/// Static content is drawn a couple of times after loading to fill every swap chain buffer.
+const STATIC_FRAMES: u8 = 2;
+
+enum Content {
+    /// Shader or image, drawn by us through wgpu.
+    Render(WallpaperSurface),
+    /// Video, decoded and presented by its own thread; we only tell it to play or pause.
+    Video { player: VideoPlayer, playing: bool },
+}
+
+/// A wallpaper running on one monitor.
+struct Active {
+    wallpaper: String,
+    fit: FitMode,
+    /// Declared before the window so it is dropped first: it presents into the window.
+    content: Content,
+    _window: Arc<WallpaperWindow>,
+    /// Seconds of playback; stands still while paused.
+    time: f32,
+    last_frame: Option<Instant>,
+    next_due: Instant,
+    static_frames_left: u8,
+}
+
+struct Slot {
+    monitor: MonitorInfo,
+    active: Option<Active>,
+    state: PlaybackState,
+    /// Frame cap decided by the playback rules; `0` means the monitor's refresh rate.
+    fps_cap: u32,
+}
+
+pub struct Engine {
+    config: Config,
+    library: Library,
+    gpu: Option<Arc<Gpu>>,
+    slots: Vec<Slot>,
+    user_paused: bool,
+    quit: bool,
+    stats: FrameStats,
+    rules: RuleEngine,
+    prober: Prober,
+    tray: Option<Tray>,
+    /// Shader wallpapers whose thumbnail could not be rendered; not retried.
+    preview_failures: HashSet<String>,
+}
+
+/// Frame counters since the last tick, for debug logging.
+#[derive(Default)]
+struct FrameStats {
+    frames: u32,
+    render_time: Duration,
+}
+
+impl Engine {
+    pub fn new() -> anyhow::Result<Self> {
+        let data_dir = paths::data_dir();
+        std::fs::create_dir_all(&data_dir)
+            .with_context(|| format!("cannot create {}", data_dir.display()))?;
+        let library = Library::new(paths::wallpapers_dir());
+        crate::bundled::install_new(&data_dir, library.root());
+
+        let config = Config::load(&paths::config_file()).unwrap_or_else(|err| {
+            tracing::error!("config is invalid, using defaults: {err:#}");
+            Config::default()
+        });
+
+        let mut engine = Self {
+            library,
+            gpu: None,
+            slots: Vec::new(),
+            user_paused: false,
+            quit: false,
+            stats: FrameStats::default(),
+            rules: RuleEngine::new(config.playback.clone()),
+            prober: Prober::new(ProbeOptions::for_playback(&config.playback)),
+            config,
+            tray: None,
+            preview_failures: HashSet::new(),
+        };
+        engine.rebuild_slots();
+        Ok(engine)
+    }
+
+    pub fn run(mut self, inbox: Receiver<Command>) -> anyhow::Result<()> {
+        tracing::info!("engine running, {} monitor(s)", self.slots.len());
+        self.tray = Tray::new().inspect_err(|err| tracing::warn!("no tray icon: {err:#}")).ok();
+        crate::autostart::apply(self.config.general.autostart);
+        let mut next_tick = Instant::now() + TICK;
+        loop {
+            if piko_platform::pump_messages() == Pump::Quit {
+                break;
+            }
+            while let Ok(command) = inbox.try_recv() {
+                let response = self.handle(command.request);
+                let _ = command.reply.send(response);
+            }
+            for action in self.tray.as_ref().map(Tray::poll).unwrap_or_default() {
+                match action {
+                    TrayAction::Quit => self.quit = true,
+                    TrayAction::TogglePause => self.set_paused(!self.user_paused),
+                    TrayAction::OpenApp => open_app(),
+                }
+            }
+            if self.quit {
+                break;
+            }
+
+            let now = Instant::now();
+            if now >= next_tick {
+                self.tick();
+                next_tick = now + TICK;
+            }
+
+            match self.render_due(Instant::now()) {
+                // Animating: sleep precisely until the next frame (std uses a high-resolution
+                // timer), bounded so IPC stays responsive.
+                Some(due) => {
+                    let wait = due.saturating_duration_since(Instant::now());
+                    std::thread::sleep(wait.min(Duration::from_millis(20)));
+                }
+                // Idle: block until a message, an IPC command (which posts a wake-up) or the
+                // next tick. This is where the daemon spends its time when nothing animates.
+                None => piko_platform::wait_for_messages(
+                    next_tick.saturating_duration_since(Instant::now()),
+                ),
+            }
+        }
+        Ok(())
+    }
+
+    // ---- periodic work -------------------------------------------------------------------
+
+    fn tick(&mut self) {
+        let monitors = piko_platform::monitors();
+        let layout_changed = monitors.len() != self.slots.len()
+            || monitors.iter().zip(&self.slots).any(|(m, s)| *m != s.monitor);
+        let window_lost =
+            self.slots.iter().any(|s| s.active.as_ref().is_some_and(|a| !a._window.is_alive()));
+        if layout_changed || window_lost {
+            tracing::info!("display layout or shell changed; rebuilding wallpaper windows");
+            self.rebuild_slots();
+        }
+        // Asynchronous video failures (unsupported codec, GPU device lost) end the wallpaper,
+        // and it is taken out of the config so the next start does not try it again.
+        let mut failed = Vec::new();
+        for slot in &mut self.slots {
+            if let Some(Active { content: Content::Video { player, .. }, wallpaper, .. }) =
+                &slot.active
+                && let Some(err) = player.take_error()
+            {
+                tracing::error!("{}: `{wallpaper}` stopped: {err}", slot.monitor.id);
+                failed.push((slot.monitor.id.clone(), wallpaper.clone()));
+                slot.active = None;
+            }
+        }
+        if !failed.is_empty() {
+            for (monitor, wallpaper) in failed {
+                self.unassign(&monitor, &wallpaper);
+            }
+            if let Err(err) = self.config.save(&paths::config_file()) {
+                tracing::warn!("cannot save config: {err:#}");
+            }
+        }
+        self.update_states();
+
+        let stats = std::mem::take(&mut self.stats);
+        if stats.frames > 0 {
+            tracing::debug!(
+                "{} frames, {:.2} ms average in render+present",
+                stats.frames,
+                stats.render_time.as_secs_f64() * 1000.0 / f64::from(stats.frames)
+            );
+        }
+    }
+
+    /// Probes the system and decides, per monitor, whether its wallpaper runs, throttles or
+    /// pauses. Costs nothing while no wallpaper is shown.
+    fn update_states(&mut self) {
+        if self.slots.iter().all(|s| s.active.is_none()) {
+            for slot in &mut self.slots {
+                slot.state = PlaybackState::Idle;
+            }
+            return;
+        }
+
+        let now = Instant::now();
+        let areas: Vec<MonitorArea> = self
+            .slots
+            .iter()
+            .map(|s| MonitorArea {
+                id: s.monitor.id.clone(),
+                rect: Rect::new(
+                    s.monitor.x,
+                    s.monitor.y,
+                    s.monitor.x + s.monitor.width as i32,
+                    s.monitor.y + s.monitor.height as i32,
+                ),
+            })
+            .collect();
+        let mut snapshot = self.prober.snapshot(&areas, now);
+        snapshot.user_paused = self.user_paused;
+        let update = self.rules.update(&snapshot, areas.iter().map(|a| a.id.as_str()), now);
+
+        for slot in &mut self.slots {
+            let decision = update.decisions.get(&slot.monitor.id);
+            let state = match (&slot.active, decision.map(|d| d.action)) {
+                (None, _) => PlaybackState::Idle,
+                (Some(_), Some(Action::Pause)) => PlaybackState::Paused,
+                (Some(_), Some(Action::Throttle)) => PlaybackState::Throttled,
+                (Some(_), _) => PlaybackState::Running,
+            };
+            if state != slot.state
+                && let Some(decision) = decision
+            {
+                tracing::debug!("{}: {state:?} ({:?})", slot.monitor.id, decision.reason);
+            }
+            slot.state = state;
+            slot.fps_cap = decision.map_or(0, |d| d.fps);
+        }
+    }
+
+    fn rebuild_slots(&mut self) {
+        // Drop every window first: after an Explorer restart the old parents are gone.
+        self.slots = piko_platform::monitors()
+            .into_iter()
+            .map(|monitor| Slot { monitor, active: None, state: PlaybackState::Idle, fps_cap: 0 })
+            .collect();
+        self.apply_config();
+    }
+
+    /// Makes every monitor show what the config says. Failures are logged, not returned.
+    fn apply_config(&mut self) {
+        for index in 0..self.slots.len() {
+            let wanted = self.config.monitor(&self.slots[index].monitor.id);
+            let current = self.slots[index].active.as_ref().map(|a| (a.wallpaper.as_str(), a.fit));
+            match wanted.wallpaper {
+                None => self.slots[index].active = None,
+                Some(id) if current == Some((id.as_str(), wanted.fit)) => {}
+                Some(id) => match self.library.get(&id) {
+                    Some(entry) => {
+                        if let Err(err) = self.load(index, &entry, wanted.fit) {
+                            tracing::error!("cannot show `{id}`: {err:#}");
+                        }
+                    }
+                    None => {
+                        tracing::warn!("wallpaper `{id}` is not in the library");
+                        self.slots[index].active = None;
+                    }
+                },
+            }
+        }
+        // With no shader or image left on any monitor, give the GPU device back: it is the
+        // largest thing the daemon holds, and video and idle need none of it.
+        let rendering = self
+            .slots
+            .iter()
+            .any(|s| matches!(&s.active, Some(a) if matches!(a.content, Content::Render(_))));
+        if !rendering {
+            self.gpu = None;
+        }
+        self.update_states();
+    }
+
+    fn gpu(&mut self) -> anyhow::Result<Arc<Gpu>> {
+        if self.gpu.is_none() {
+            self.gpu = Some(Gpu::new(true)?);
+        }
+        Ok(self.gpu.clone().expect("just initialised"))
+    }
+
+    /// Loads a wallpaper onto one monitor. On failure the monitor keeps what it had.
+    fn load(&mut self, index: usize, entry: &WallpaperEntry, fit: FitMode) -> anyhow::Result<()> {
+        let path = entry.entry_path();
+        let kind = entry.manifest.kind;
+        match kind {
+            WallpaperKind::Shader | WallpaperKind::Image | WallpaperKind::Video => {}
+            WallpaperKind::Web => bail!("web wallpapers are not supported yet"),
+            WallpaperKind::Scene => bail!("scene wallpapers are not supported yet"),
+        }
+
+        let monitor = self.slots[index].monitor.clone();
+        let window = Arc::new(WallpaperWindow::new(&monitor)?);
+        let content = if kind == WallpaperKind::Video {
+            let options = VideoOptions {
+                looping: true,
+                volume: self.config.playback.volume,
+                fit,
+                fps_limit: self.config.playback.fps_limit,
+                ..Default::default()
+            };
+            let player = VideoPlayer::open(window.raw_handle(), &path, options)?;
+            Content::Video { player, playing: true }
+        } else {
+            let gpu = self.gpu()?;
+            let mut surface =
+                WallpaperSurface::new(gpu, window.clone(), monitor.width, monitor.height)?;
+            match kind {
+                WallpaperKind::Shader => surface.set_shader_file(&path)?,
+                _ => surface.set_image(&path, fit)?,
+            }
+            Content::Render(surface)
+        };
+
+        // Replacing `active` drops the previous window only now, so there is no gap.
+        self.slots[index].active = Some(Active {
+            wallpaper: entry.id().to_owned(),
+            fit,
+            _window: window,
+            content,
+            time: 0.0,
+            last_frame: None,
+            next_due: Instant::now(),
+            static_frames_left: STATIC_FRAMES,
+        });
+        tracing::info!("{}: showing `{}`", monitor.id, entry.id());
+        Ok(())
+    }
+
+    // ---- rendering -----------------------------------------------------------------------
+
+    /// Renders every monitor whose next frame is due. Returns when the next frame is due, or
+    /// `None` when nothing needs continuous rendering.
+    fn render_due(&mut self, now: Instant) -> Option<Instant> {
+        let mut cursor = None;
+        let mut next: Option<Instant> = None;
+
+        for slot in &mut self.slots {
+            let Some(active) = &mut slot.active else { continue };
+            let playing = matches!(slot.state, PlaybackState::Running | PlaybackState::Throttled);
+            let surface = match &mut active.content {
+                Content::Render(surface) => surface,
+                Content::Video { player, playing: was_playing } => {
+                    // The player paces itself; just keep it in step with the playback state.
+                    if *was_playing != playing {
+                        let result = if playing { player.play() } else { player.pause() };
+                        if let Err(err) = result {
+                            tracing::warn!("{}: video player: {err}", slot.monitor.id);
+                        }
+                        *was_playing = playing;
+                    }
+                    continue;
+                }
+            };
+
+            let animated = surface.is_animated() && playing;
+            if !animated && active.static_frames_left == 0 {
+                // Paused or static: keep the last presented frame, forget the frame clock.
+                active.last_frame = None;
+                continue;
+            }
+
+            if now >= active.next_due {
+                let delta =
+                    active.last_frame.map_or(0.0, |last| (now - last).as_secs_f32().min(0.25));
+                active.time += delta;
+                active.last_frame = Some(now);
+
+                let mouse = animated
+                    .then(|| *cursor.get_or_insert_with(piko_platform::cursor_position))
+                    .flatten()
+                    .map(|(x, y)| ((x - slot.monitor.x) as f32, (y - slot.monitor.y) as f32));
+                let started = Instant::now();
+                surface.render(FrameInput { time: active.time, delta, mouse });
+                self.stats.frames += 1;
+                self.stats.render_time += started.elapsed();
+                active.static_frames_left = active.static_frames_left.saturating_sub(1);
+
+                // Frames are paced by our own clock, never by blocking in present: the cap is
+                // the configured limit or the monitor's refresh rate, whichever is lower.
+                let fps = match slot.fps_cap {
+                    0 => slot.monitor.refresh_hz,
+                    limit => limit.min(slot.monitor.refresh_hz),
+                };
+                let interval = Duration::from_secs_f64(1.0 / f64::from(fps.max(1)));
+                active.next_due = (active.next_due + interval).max(now);
+            }
+            if animated || active.static_frames_left > 0 {
+                next = Some(next.map_or(active.next_due, |n| n.min(active.next_due)));
+            }
+        }
+        next
+    }
+
+    // ---- IPC -----------------------------------------------------------------------------
+
+    fn handle(&mut self, request: Request) -> Response {
+        match self.try_handle(request) {
+            Ok(response) => response,
+            Err(err) => Response::error(format!("{err:#}")),
+        }
+    }
+
+    fn try_handle(&mut self, request: Request) -> anyhow::Result<Response> {
+        Ok(match request {
+            Request::Status => Response::Status(self.status()),
+            Request::ListWallpapers => {
+                self.ensure_previews();
+                Response::Wallpapers(self.library.scan())
+            }
+            Request::SetWallpaper { wallpaper, monitor } => {
+                self.set_wallpaper(&wallpaper, monitor.as_deref())?;
+                Response::Ok
+            }
+            Request::ClearWallpaper { monitor } => {
+                self.assign(monitor.as_deref(), None)?;
+                self.save_and_apply()?;
+                Response::Ok
+            }
+            Request::Import { path } => Response::Wallpaper(Box::new(self.library.import(&path)?)),
+            Request::Remove { wallpaper } => {
+                for monitor in self.config.monitors.values_mut() {
+                    if monitor.wallpaper.as_deref() == Some(wallpaper.as_str()) {
+                        monitor.wallpaper = None;
+                    }
+                }
+                self.save_and_apply()?;
+                self.library.remove(&wallpaper)?;
+                Response::Ok
+            }
+            Request::Pause => {
+                self.set_paused(true);
+                Response::Ok
+            }
+            Request::Resume => {
+                self.set_paused(false);
+                Response::Ok
+            }
+            Request::GetConfig => Response::Config(Box::new(self.config.clone())),
+            Request::SetConfig { config } => {
+                self.config = *config;
+                self.save_and_apply()?;
+                Response::Ok
+            }
+            Request::UpdateSettings { general, mut playback } => {
+                // Never trust a client with values the players cannot take.
+                playback.volume =
+                    if playback.volume.is_finite() { playback.volume.clamp(0.0, 1.0) } else { 0.0 };
+                self.config.general = general;
+                self.config.playback = playback;
+                self.save_and_apply()?;
+                Response::Ok
+            }
+            Request::SetFit { fit, monitor } => {
+                self.set_fit(monitor.as_deref(), fit)?;
+                self.save_and_apply()?;
+                Response::Ok
+            }
+            Request::Shutdown => {
+                self.quit = true;
+                Response::Ok
+            }
+        })
+    }
+
+    /// Renders a thumbnail for every shader wallpaper that has none and records it in the
+    /// manifest. Runs when a client lists the library, so an idle daemon never pays for it.
+    fn ensure_previews(&mut self) {
+        const PREVIEW_FILE: &str = "preview.png";
+        for mut entry in self.library.scan() {
+            if entry.manifest.kind != WallpaperKind::Shader
+                || entry.manifest.preview.is_some()
+                || self.preview_failures.contains(entry.id())
+            {
+                continue;
+            }
+            let result = (|| -> anyhow::Result<()> {
+                let gpu = self.gpu()?;
+                let source = std::fs::read_to_string(entry.entry_path())?;
+                // A few seconds in, so shaders that fade in are past their intro.
+                let image = piko_render::render_shader_preview(&gpu, &source, 640, 400, 6.0)?;
+                image.save(entry.dir.join(PREVIEW_FILE))?;
+                entry.manifest.preview = Some(PREVIEW_FILE.to_owned());
+                std::fs::write(
+                    entry.dir.join(piko_core::manifest::MANIFEST_FILE),
+                    entry.manifest.to_toml(),
+                )?;
+                Ok(())
+            })();
+            if let Err(err) = result {
+                tracing::warn!("no preview for `{}`: {err:#}", entry.id());
+                self.preview_failures.insert(entry.id().to_owned());
+            }
+        }
+    }
+
+    fn set_wallpaper(&mut self, wallpaper: &str, monitor: Option<&str>) -> anyhow::Result<()> {
+        let entry = self
+            .library
+            .get(wallpaper)
+            .with_context(|| format!("unknown wallpaper `{wallpaper}`"))?;
+        let previous = self.config.clone();
+        self.assign(monitor, Some(wallpaper))?;
+
+        // Load eagerly so the client gets the real error (bad shader, missing file, ...).
+        for index in 0..self.slots.len() {
+            let id = self.slots[index].monitor.id.clone();
+            if monitor.is_some_and(|m| m != id) {
+                continue;
+            }
+            let fit = self.config.monitor(&id).fit;
+            if let Err(err) = self.load(index, &entry, fit) {
+                self.config = previous;
+                self.apply_config();
+                return Err(err);
+            }
+        }
+        self.save_and_apply()
+    }
+
+    /// Updates the config assignment for one monitor, or for all of them.
+    fn assign(&mut self, monitor: Option<&str>, wallpaper: Option<&str>) -> anyhow::Result<()> {
+        let wallpaper = wallpaper.map(str::to_owned);
+        match monitor {
+            Some(id) => {
+                if !self.slots.iter().any(|s| s.monitor.id == id) {
+                    bail!("unknown monitor `{id}`");
+                }
+                // Start from the effective settings so a wildcard fit mode is kept.
+                let mut settings = self.config.monitor(id);
+                settings.wallpaper = wallpaper;
+                self.config.monitors.insert(id.to_owned(), settings);
+            }
+            None => {
+                for settings in self.config.monitors.values_mut() {
+                    settings.wallpaper = wallpaper.clone();
+                }
+                self.config.monitors.entry(ALL_MONITORS.to_owned()).or_default().wallpaper =
+                    wallpaper;
+            }
+        }
+        Ok(())
+    }
+
+    fn set_paused(&mut self, paused: bool) {
+        self.user_paused = paused;
+        if let Some(tray) = &self.tray {
+            tray.set_paused(paused);
+        }
+        self.update_states();
+    }
+
+    /// Removes a wallpaper assignment from one monitor in the config, whether it came from the
+    /// monitor's own entry or from the entry shared by all monitors.
+    fn unassign(&mut self, monitor: &str, wallpaper: &str) {
+        let mut settings = self.config.monitor(monitor);
+        if settings.wallpaper.as_deref() == Some(wallpaper) {
+            settings.wallpaper = None;
+            self.config.monitors.insert(monitor.to_owned(), settings);
+        }
+    }
+
+    /// Updates the fit mode for one monitor, or for all of them.
+    fn set_fit(&mut self, monitor: Option<&str>, fit: FitMode) -> anyhow::Result<()> {
+        match monitor {
+            Some(id) => {
+                if !self.slots.iter().any(|s| s.monitor.id == id) {
+                    bail!("unknown monitor `{id}`");
+                }
+                let mut settings = self.config.monitor(id);
+                settings.fit = fit;
+                self.config.monitors.insert(id.to_owned(), settings);
+            }
+            None => {
+                for settings in self.config.monitors.values_mut() {
+                    settings.fit = fit;
+                }
+                self.config.monitors.entry(ALL_MONITORS.to_owned()).or_default().fit = fit;
+            }
+        }
+        Ok(())
+    }
+
+    fn save_and_apply(&mut self) -> anyhow::Result<()> {
+        self.config.save(&paths::config_file()).context("cannot save config")?;
+        crate::autostart::apply(self.config.general.autostart);
+        for slot in &self.slots {
+            if let Some(Active { content: Content::Video { player, .. }, .. }) = &slot.active {
+                player.set_volume(self.config.playback.volume);
+            }
+        }
+        self.rules.set_playback(self.config.playback.clone());
+        self.prober.set_options(ProbeOptions::for_playback(&self.config.playback));
+        self.apply_config();
+        Ok(())
+    }
+
+    fn status(&self) -> Status {
+        Status {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            protocol: PROTOCOL_VERSION,
+            paused: self.user_paused,
+            monitors: self
+                .slots
+                .iter()
+                .map(|slot| MonitorStatus {
+                    id: slot.monitor.id.clone(),
+                    name: slot.monitor.name.clone(),
+                    x: slot.monitor.x,
+                    y: slot.monitor.y,
+                    width: slot.monitor.width,
+                    height: slot.monitor.height,
+                    refresh_hz: slot.monitor.refresh_hz,
+                    scale: slot.monitor.scale,
+                    primary: slot.monitor.primary,
+                    wallpaper: slot.active.as_ref().map(|a| a.wallpaper.clone()),
+                    fit: self.config.monitor(&slot.monitor.id).fit,
+                    state: slot.state,
+                })
+                .collect(),
+        }
+    }
+}
+
+/// Launches the desktop app, which lives next to the daemon executable.
+fn open_app() {
+    let app = std::env::current_exe().ok().and_then(|exe| {
+        let dir = exe.parent()?.to_owned();
+        ["piko-wallpaper.exe", "piko-wallpaper", "Piko Wallpaper.exe"]
+            .iter()
+            .map(|name| dir.join(name))
+            .find(|path| path.is_file())
+    });
+    match app {
+        Some(path) => {
+            if let Err(err) = std::process::Command::new(&path).spawn() {
+                tracing::error!("cannot start {}: {err}", path.display());
+            }
+        }
+        None => tracing::warn!("the desktop app was not found next to the daemon"),
+    }
+}

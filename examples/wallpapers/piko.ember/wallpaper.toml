@@ -1,0 +1,10 @@
+spec = 1
+id = "piko.ember"
+name = "Ember"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "Sparks rising from a fire that is just out of frame."
+type = "shader"
+entry = "main.wgsl"
+tags = ["fire", "warm", "dark"]

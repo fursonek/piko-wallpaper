@@ -1,0 +1,275 @@
+// Application state: connection to the engine, status polling, library, configuration.
+
+import { api, errorMessage } from './api';
+import { i18n, resolveLanguage, t, tn } from './i18n.svelte';
+import { dismiss, toast, updateToast } from './toasts.svelte';
+import {
+  PROTOCOL_VERSION,
+  type Config,
+  type MonitorStatus,
+  type Status,
+  type WallpaperEntry,
+  type FitMode,
+  type WallpaperKind,
+} from './types';
+
+export type Connection = 'connecting' | 'connected' | 'starting' | 'disconnected';
+export type View = 'library' | 'settings';
+export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
+
+const POLL_MS = 1000;
+const SAVE_DEBOUNCE_MS = 400;
+
+class AppState {
+  connection = $state<Connection>('connecting');
+  status = $state<Status | null>(null);
+  wallpapers = $state<WallpaperEntry[]>([]);
+  config = $state<Config | null>(null);
+  saveState = $state<SaveState>('idle');
+  view = $state<View>('library');
+  selectedId = $state<string | null>(null);
+  /** Monitor the next "Set wallpaper" targets; `null` means all monitors. */
+  targetMonitor = $state<string | null>(null);
+  /** Library filter by wallpaper type; chosen in the sidebar. */
+  kindFilter = $state<WallpaperKind | 'all'>('all');
+  lastError = $state<string | null>(null);
+  /** Why the last attempt to start the engine failed; more useful than the poll error. */
+  startError = $state<string | null>(null);
+
+  selected = $derived(this.wallpapers.find((w) => w.manifest.id === this.selectedId) ?? null);
+  monitors = $derived<MonitorStatus[]>(this.status?.monitors ?? []);
+
+  #timer: ReturnType<typeof setInterval> | null = null;
+  #polling = false;
+  #warnedProtocol = false;
+  /** Last configuration the engine accepted, for rollback. */
+  #savedConfig: Config | null = null;
+  #saveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** Called once on startup: connect, start the engine if needed, begin polling. */
+  async init() {
+    document.addEventListener('visibilitychange', () => this.#updatePolling());
+    window.addEventListener('focus', () => {
+      if (this.connection === 'connected') void this.refreshLibrary();
+    });
+    const ok = await this.poll();
+    if (!ok) await this.startEngine({ quiet: true });
+    this.#updatePolling();
+  }
+
+  #updatePolling() {
+    const visible = document.visibilityState === 'visible';
+    if (visible && !this.#timer) {
+      this.#timer = setInterval(() => void this.poll(), POLL_MS);
+      void this.poll();
+    } else if (!visible && this.#timer) {
+      clearInterval(this.#timer);
+      this.#timer = null;
+    }
+  }
+
+  /** Fetches the status once. Returns whether the engine answered. */
+  async poll(): Promise<boolean> {
+    if (this.#polling) return this.connection === 'connected';
+    this.#polling = true;
+    try {
+      const status = await api.status();
+      const wasConnected = this.connection === 'connected';
+      this.status = status;
+      this.connection = 'connected';
+      this.lastError = null;
+      this.startError = null;
+      if (!wasConnected) await this.#onConnected(status);
+      else if (status.monitors.some((m) => m.wallpaper && !this.#known(m.wallpaper))) {
+        // Something was imported from elsewhere (the CLI): pick it up.
+        await this.refreshLibrary();
+      }
+      if (this.targetMonitor && !status.monitors.some((m) => m.id === this.targetMonitor)) {
+        this.targetMonitor = null;
+      }
+      return true;
+    } catch (error) {
+      if (this.connection !== 'starting') this.connection = 'disconnected';
+      this.lastError = errorMessage(error);
+      return false;
+    } finally {
+      this.#polling = false;
+    }
+  }
+
+  #known(id: string) {
+    return this.wallpapers.some((w) => w.manifest.id === id);
+  }
+
+  async #onConnected(status: Status) {
+    if (status.protocol !== PROTOCOL_VERSION && !this.#warnedProtocol) {
+      this.#warnedProtocol = true;
+      toast('error', t('engine.protocolMismatch', { expected: PROTOCOL_VERSION, found: status.protocol }));
+    }
+    await Promise.all([this.refreshLibrary(), this.loadConfig()]);
+  }
+
+  async startEngine({ quiet = false } = {}) {
+    this.connection = 'starting';
+    try {
+      const started = await api.ensureDaemon();
+      this.connection = 'connecting';
+      await this.poll();
+      if (started && !quiet) toast('success', t('engine.started'));
+    } catch (error) {
+      this.connection = 'disconnected';
+      this.startError = errorMessage(error);
+      if (!quiet) toast('error', `${t('engine.startFailed')}: ${errorMessage(error)}`);
+    }
+  }
+
+  async refreshLibrary() {
+    try {
+      this.wallpapers = await api.listWallpapers();
+      if (this.selectedId && !this.#known(this.selectedId)) this.selectedId = null;
+    } catch (error) {
+      this.lastError = errorMessage(error);
+    }
+  }
+
+  async loadConfig() {
+    try {
+      const config = await api.getConfig();
+      this.#savedConfig = structuredClone(config);
+      this.config = config;
+      i18n.lang = resolveLanguage(config.general.language);
+    } catch (error) {
+      this.lastError = errorMessage(error);
+    }
+  }
+
+  // ------------------------------------------------------------ playback
+
+  async togglePause() {
+    const status = this.status;
+    if (!status) return;
+    const pausing = !status.paused;
+    status.paused = pausing; // optimistic
+    try {
+      await (pausing ? api.pause() : api.resume());
+      toast('info', t(pausing ? 'playback.paused' : 'playback.resumed'));
+    } catch (error) {
+      status.paused = !pausing;
+      toast('error', errorMessage(error));
+    }
+    void this.poll();
+  }
+
+  monitorLabel(id: string | null): string {
+    if (id === null) return t('monitors.all');
+    return this.monitors.find((m) => m.id === id)?.name ?? id;
+  }
+
+  async setWallpaper(entry: WallpaperEntry, monitor: string | null = this.targetMonitor) {
+    try {
+      await api.setWallpaper(entry.manifest.id, monitor);
+      toast('success', t('details.setDone', { name: entry.manifest.name, target: this.monitorLabel(monitor) }));
+    } catch (error) {
+      toast('error', errorMessage(error));
+    }
+    await this.poll();
+  }
+
+  async clearWallpaper(monitor: string | null) {
+    try {
+      await api.clearWallpaper(monitor);
+      toast('info', t('monitors.cleared', { target: this.monitorLabel(monitor) }));
+    } catch (error) {
+      toast('error', errorMessage(error));
+    }
+    await this.poll();
+  }
+
+  // ------------------------------------------------------------ library
+
+  async importPaths(paths: string[]) {
+    if (paths.length === 0) return;
+    const progress = toast('progress', tn('import.progress', paths.length));
+    try {
+      const outcomes = await api.import(paths);
+      const added = outcomes.filter((o) => !o.error);
+      const failed = outcomes.filter((o) => o.error);
+      await this.refreshLibrary();
+      if (added.length) {
+        updateToast(progress, 'success', tn('import.done', added.length));
+        const first = added.find((o) => o.wallpaper)?.wallpaper;
+        if (first) {
+          this.selectedId = first.manifest.id;
+          this.view = 'library';
+        }
+      } else {
+        dismiss(progress);
+      }
+      for (const failure of failed) {
+        const name = failure.path.split(/[\\/]/).pop() || failure.path;
+        toast('error', t('import.failed', { name, error: failure.error ?? '' }));
+      }
+    } catch (error) {
+      updateToast(progress, 'error', errorMessage(error));
+    }
+  }
+
+  async remove(entry: WallpaperEntry) {
+    try {
+      await api.remove(entry.manifest.id);
+      if (this.selectedId === entry.manifest.id) this.selectedId = null;
+      toast('info', t('details.removed', { name: entry.manifest.name }));
+    } catch (error) {
+      toast('error', errorMessage(error));
+    }
+    await this.refreshLibrary();
+    await this.poll();
+  }
+
+  /** Changes how wallpapers are fitted on the target monitor (or on all of them). */
+  async setFit(fit: FitMode, monitor: string | null = this.targetMonitor) {
+    try {
+      await api.setFit(fit, monitor);
+    } catch (error) {
+      toast('error', errorMessage(error));
+    }
+    await this.poll();
+  }
+
+  // ------------------------------------------------------------ settings
+
+  /** Applies a change locally right away and saves it shortly after (debounced). */
+  updateConfig(mutate: (config: Config) => void) {
+    if (!this.config) return;
+    mutate(this.config);
+    i18n.lang = resolveLanguage(this.config.general.language);
+    this.saveState = 'saving';
+    if (this.#saveTimer) clearTimeout(this.#saveTimer);
+    this.#saveTimer = setTimeout(() => void this.#save(), SAVE_DEBOUNCE_MS);
+  }
+
+  async #save() {
+    this.#saveTimer = null;
+    if (!this.config) return;
+    const snapshot = $state.snapshot(this.config as unknown) as Config;
+    try {
+      // `set_config` replaces the whole configuration, but the Settings view only owns
+      // `general` and `playback`. Per-monitor assignments change through set/clear_wallpaper
+      // (here or from the CLI), so take the engine's current ones instead of our stale copy.
+      await api.updateSettings(snapshot.general, snapshot.playback);
+      this.#savedConfig = snapshot;
+      if (!this.#saveTimer) this.saveState = 'saved';
+    } catch (error) {
+      if (this.#saveTimer) clearTimeout(this.#saveTimer);
+      this.#saveTimer = null;
+      if (this.#savedConfig) {
+        this.config = structuredClone(this.#savedConfig);
+        i18n.lang = resolveLanguage(this.config.general.language);
+      }
+      this.saveState = 'error';
+      toast('error', t('settings.saveFailed', { error: errorMessage(error) }));
+    }
+  }
+}
+
+export const app = new AppState();

@@ -1,0 +1,10 @@
+spec = 1
+id = "piko.cipher"
+name = "Cipher"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "Columns of shifting glyphs raining down the screen."
+type = "shader"
+entry = "main.wgsl"
+tags = ["tech", "green", "dark"]

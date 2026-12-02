@@ -1,0 +1,185 @@
+use std::path::Path;
+use std::sync::Arc;
+
+use piko_core::FitMode;
+use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
+
+use crate::image_content::ImageContent;
+use crate::shader_content::{ShaderContent, ShaderUniforms};
+use crate::{Gpu, RenderError};
+
+/// Per-frame inputs for animated content.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct FrameInput {
+    /// Seconds of playback since the wallpaper started.
+    pub time: f32,
+    /// Seconds since the previous frame.
+    pub delta: f32,
+    /// Cursor position in surface pixels, if known.
+    pub mouse: Option<(f32, f32)>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RenderOutcome {
+    Presented,
+    /// Nothing was drawn (surface occluded or timed out); try again later.
+    Skipped,
+}
+
+enum Content {
+    /// Solid black.
+    Empty,
+    Shader(ShaderContent),
+    Image(ImageContent),
+}
+
+/// A swap chain on one wallpaper window plus the content drawn into it.
+pub struct WallpaperSurface {
+    gpu: Arc<Gpu>,
+    surface: wgpu::Surface<'static>,
+    config: wgpu::SurfaceConfiguration,
+    content: Content,
+    frame: u32,
+}
+
+impl WallpaperSurface {
+    pub fn new<W>(
+        gpu: Arc<Gpu>,
+        window: Arc<W>,
+        width: u32,
+        height: u32,
+    ) -> Result<Self, RenderError>
+    where
+        W: HasWindowHandle + HasDisplayHandle + Send + Sync + 'static,
+    {
+        let surface =
+            gpu.instance.create_surface(window).map_err(|e| RenderError::Surface(e.to_string()))?;
+        let caps = surface.get_capabilities(&gpu.adapter);
+        // Content is authored in sRGB and written as-is, so pick a non-sRGB format.
+        let format = caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| !f.is_srgb())
+            .or_else(|| caps.formats.first().copied())
+            .ok_or_else(|| RenderError::Surface("surface is not supported by the GPU".into()))?;
+        let mut config = surface
+            .get_default_config(&gpu.adapter, width.max(1), height.max(1))
+            .ok_or_else(|| RenderError::Surface("surface is not supported by the GPU".into()))?;
+        config.format = format;
+        // Never block in present: the engine paces frames with its own clock, and the desktop
+        // is composited by the system, so there is no tearing either way. A blocking vsync
+        // present makes some GPU drivers spin a CPU core while they wait.
+        config.present_mode = wgpu::PresentMode::AutoNoVsync;
+        config.desired_maximum_frame_latency = 1;
+        surface.configure(&gpu.device, &config);
+
+        Ok(Self { gpu, surface, config, content: Content::Empty, frame: 0 })
+    }
+
+    pub fn size(&self) -> (u32, u32) {
+        (self.config.width, self.config.height)
+    }
+
+    pub fn resize(&mut self, width: u32, height: u32) {
+        let (width, height) = (width.max(1), height.max(1));
+        if (width, height) != self.size() {
+            self.config.width = width;
+            self.config.height = height;
+            self.surface.configure(&self.gpu.device, &self.config);
+        }
+    }
+
+    /// `true` when the content changes over time and needs continuous rendering.
+    pub fn is_animated(&self) -> bool {
+        matches!(self.content, Content::Shader(_))
+    }
+
+    pub fn clear(&mut self) {
+        self.content = Content::Empty;
+    }
+
+    /// Shows a shader wallpaper from WGSL source defining `piko_main`.
+    pub fn set_shader(&mut self, source: &str) -> Result<(), RenderError> {
+        self.content = Content::Shader(ShaderContent::new(&self.gpu, source, self.config.format)?);
+        self.frame = 0;
+        Ok(())
+    }
+
+    pub fn set_shader_file(&mut self, path: &Path) -> Result<(), RenderError> {
+        let source = std::fs::read_to_string(path)
+            .map_err(|source| RenderError::Io { path: path.to_owned(), source })?;
+        self.set_shader(&source)
+    }
+
+    pub fn set_image(&mut self, path: &Path, fit: FitMode) -> Result<(), RenderError> {
+        self.content = Content::Image(ImageContent::new(
+            &self.gpu,
+            path,
+            fit,
+            self.config.format,
+            self.size(),
+        )?);
+        Ok(())
+    }
+
+    /// Draws and presents one frame. Blocks until the next vertical blank.
+    pub fn render(&mut self, input: FrameInput) -> RenderOutcome {
+        use wgpu::CurrentSurfaceTexture as Current;
+        let frame = match self.surface.get_current_texture() {
+            Current::Success(frame) | Current::Suboptimal(frame) => frame,
+            Current::Outdated | Current::Lost => {
+                self.surface.configure(&self.gpu.device, &self.config);
+                match self.surface.get_current_texture() {
+                    Current::Success(frame) | Current::Suboptimal(frame) => frame,
+                    _ => return RenderOutcome::Skipped,
+                }
+            }
+            Current::Timeout | Current::Occluded | Current::Validation => {
+                return RenderOutcome::Skipped;
+            }
+        };
+
+        let view = frame.texture.create_view(&Default::default());
+        let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
+        {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("wallpaper"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                ..Default::default()
+            });
+            let size = self.size();
+            match &self.content {
+                Content::Empty => {}
+                Content::Shader(shader) => {
+                    let mouse = input.mouse.unwrap_or((-1.0, -1.0));
+                    shader.draw(
+                        &self.gpu,
+                        &mut pass,
+                        &ShaderUniforms {
+                            resolution: [size.0 as f32, size.1 as f32],
+                            mouse: [mouse.0, mouse.1],
+                            time: input.time,
+                            delta: input.delta,
+                            frame: self.frame,
+                            _pad: 0,
+                        },
+                    );
+                }
+                Content::Image(image) => image.draw(&self.gpu, &mut pass, size),
+            }
+        }
+        self.gpu.queue.submit([encoder.finish()]);
+        self.gpu.queue.present(frame);
+        self.frame = self.frame.wrapping_add(1);
+        RenderOutcome::Presented
+    }
+}

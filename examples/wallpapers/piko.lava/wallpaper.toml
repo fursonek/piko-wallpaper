@@ -1,0 +1,10 @@
+spec = 1
+id = "piko.lava"
+name = "Lava"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "Warm blobs that merge and split like the inside of a lava lamp."
+type = "shader"
+entry = "main.wgsl"
+tags = ["abstract", "warm", "retro"]

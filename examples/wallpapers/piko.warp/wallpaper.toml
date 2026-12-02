@@ -1,0 +1,10 @@
+spec = 1
+id = "piko.warp"
+name = "Warp"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "Stars streaming past as if the desktop were flying through space."
+type = "shader"
+entry = "main.wgsl"
+tags = ["space", "motion", "dark"]

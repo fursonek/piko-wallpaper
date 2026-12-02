@@ -1,0 +1,44 @@
+[package]
+name = "piko-wallpaper-desktop"
+description = "Piko Wallpaper desktop UI"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/fursonek/piko-wallpaper"
+authors = ["Piko Wallpaper contributors"]
+publish = false
+
+# Standalone cargo project: the root workspace excludes `apps/`.
+[workspace]
+
+[lib]
+name = "piko_wallpaper_desktop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "piko-wallpaper"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2.8", features = [] }
+
+[dependencies]
+piko-core = { path = "../../../crates/piko-core" }
+piko-ipc = { path = "../../../crates/piko-ipc" }
+tauri = { version = "2.13", features = ["protocol-asset"] }
+tauri-plugin-dialog = "2.9"
+tauri-plugin-single-instance = "2.5"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+anyhow = "1"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"

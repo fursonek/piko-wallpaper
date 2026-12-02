@@ -1,0 +1,53 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+exclude = ["apps"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.90"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/fursonek/piko-wallpaper"
+authors = ["Piko Wallpaper contributors"]
+
+[workspace.dependencies]
+piko-core = { path = "crates/piko-core" }
+piko-ipc = { path = "crates/piko-ipc" }
+piko-platform = { path = "crates/piko-platform" }
+piko-render = { path = "crates/piko-render" }
+piko-video = { path = "crates/piko-video" }
+piko-rules = { path = "crates/piko-rules" }
+
+anyhow = "1"
+thiserror = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+toml = "0.9"
+tracing = "0.1"
+tracing-subscriber = "0.3"
+directories = "6"
+clap = { version = "4", features = ["derive"] }
+wgpu = "30"
+raw-window-handle = "0.6"
+pollster = "0.4"
+bytemuck = { version = "1", features = ["derive"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp"] }
+interprocess = "2"
+windows = "0.101"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "warn"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
+
+[profile.dev.package."*"]
+opt-level = 2

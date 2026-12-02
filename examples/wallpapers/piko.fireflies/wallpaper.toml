@@ -1,0 +1,10 @@
+spec = 1
+id = "piko.fireflies"
+name = "Fireflies"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "Warm lights blinking lazily in a dark wood."
+type = "shader"
+entry = "main.wgsl"
+tags = ["nature", "night", "calm"]

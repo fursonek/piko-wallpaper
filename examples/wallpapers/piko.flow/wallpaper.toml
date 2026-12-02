@@ -1,0 +1,10 @@
+spec = 1
+id = "piko.flow"
+name = "Flow"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "A soft liquid gradient that drifts slowly and bends around the cursor."
+type = "shader"
+entry = "main.wgsl"
+tags = ["abstract", "gradient", "interactive"]

@@ -1,0 +1,129 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  RUST_BACKTRACE: 1
+
+jobs:
+  rust:
+    name: Rust (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      # Installs the toolchain from rust-toolchain.toml (stable + rustfmt + clippy).
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Test
+        run: cargo test --workspace --locked
+
+  deny:
+    name: Licences and advisories
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          arguments: --all-features
+
+  desktop:
+    name: Desktop UI
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: apps/desktop
+    steps:
+      - uses: actions/checkout@v5
+
+      # Skip gracefully while parts of the desktop app do not exist yet.
+      - name: Detect project layout
+        id: layout
+        shell: bash
+        working-directory: .
+        run: |
+          [ -f apps/desktop/package.json ] && ui=true || ui=false
+          [ -f apps/desktop/src-tauri/Cargo.toml ] && tauri=true || tauri=false
+          [ -f apps/desktop/pnpm-lock.yaml ] && lock=true || lock=false
+          echo "ui=$ui" >> "$GITHUB_OUTPUT"
+          echo "tauri=$tauri" >> "$GITHUB_OUTPUT"
+          echo "lock=$lock" >> "$GITHUB_OUTPUT"
+          echo "ui=$ui tauri=$tauri lock=$lock"
+
+      # If package.json gains a "packageManager" field, drop `version` here.
+      - uses: pnpm/action-setup@v4
+        if: steps.layout.outputs.ui == 'true'
+        with:
+          version: 11
+          package_json_file: apps/desktop/package.json
+
+      - uses: actions/setup-node@v5
+        if: steps.layout.outputs.ui == 'true'
+        with:
+          node-version: 24
+          cache: ${{ steps.layout.outputs.lock == 'true' && 'pnpm' || '' }}
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+
+      - name: Install dependencies
+        if: steps.layout.outputs.ui == 'true'
+        shell: bash
+        run: |
+          if [ "${{ steps.layout.outputs.lock }}" = "true" ]; then
+            pnpm install --frozen-lockfile
+          else
+            pnpm install
+          fi
+
+      - name: Type check
+        if: steps.layout.outputs.ui == 'true'
+        run: pnpm run --if-present check
+
+      - name: Build frontend
+        if: steps.layout.outputs.ui == 'true'
+        run: pnpm run --if-present build
+
+      - uses: dtolnay/rust-toolchain@stable
+        if: steps.layout.outputs.tauri == 'true'
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+        if: steps.layout.outputs.tauri == 'true'
+        with:
+          workspaces: |
+            . -> target
+            apps/desktop/src-tauri -> target
+
+      # Tauri refuses to build without the sidecar binaries listed in tauri.conf.json.
+      - name: Build engine and CLI
+        if: steps.layout.outputs.tauri == 'true'
+        run: node scripts/prepare-sidecars.mjs --debug
+
+      # The Tauri crate embeds the frontend build, so this runs after "Build frontend".
+      - name: Clippy (Tauri)
+        if: steps.layout.outputs.tauri == 'true'
+        working-directory: apps/desktop/src-tauri
+        run: cargo clippy --all-targets --locked -- -D warnings

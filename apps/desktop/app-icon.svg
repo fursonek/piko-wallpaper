@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- Piko Wallpaper: a screen showing a dusk landscape, the look of its own default wallpaper. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2b2a7a"/>
+      <stop offset="0.45" stop-color="#7a4fd0"/>
+      <stop offset="0.78" stop-color="#ff7fa0"/>
+      <stop offset="1" stop-color="#ffb37a"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.64" cy="0.60" r="0.42">
+      <stop offset="0" stop-color="#ffe2a8" stop-opacity="0.95"/>
+      <stop offset="1" stop-color="#ffe2a8" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="screen">
+      <rect x="96" y="176" width="832" height="672" rx="132"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#screen)">
+    <rect x="96" y="176" width="832" height="672" fill="url(#sky)"/>
+    <rect x="96" y="176" width="832" height="672" fill="url(#glow)"/>
+    <circle cx="640" cy="560" r="78" fill="#fff0c8"/>
+    <path d="M96 640 C 220 560, 330 600, 430 650 S 640 560, 760 610 S 880 640, 928 600 V 848 H 96 Z" fill="#5a3aa8"/>
+    <path d="M96 720 C 230 650, 360 700, 470 740 S 700 660, 820 710 S 900 730, 928 700 V 848 H 96 Z" fill="#34246e"/>
+    <path d="M96 790 C 250 740, 400 780, 520 805 S 760 750, 928 790 V 848 H 96 Z" fill="#191340"/>
+  </g>
+  <rect x="96" y="176" width="832" height="672" rx="132" fill="none" stroke="#ffffff" stroke-opacity="0.28" stroke-width="10"/>
+</svg>
