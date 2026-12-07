@@ -143,9 +143,12 @@ reject the manifest.
 A property of an unknown `type` makes the whole manifest invalid for spec 1 engines (see
 section 6).
 
-The values a user chose are stored by the engine, not in the wallpaper. How property values
-are delivered to shaders and web wallpapers is not part of this draft yet; spec 1 engines
-expose them in their settings only.
+The values a user chose are stored by the engine, not in the wallpaper, and apply to the
+wallpaper on every monitor that shows it. A stored value that no longer fits the declaration
+(for example after the author narrowed a slider's range) is replaced by the default.
+
+Shader wallpapers read their properties from `piko_props` (section 4.3). Delivery to web
+wallpapers is not part of this draft yet.
 
 ```toml
 [properties.speed]
@@ -285,6 +288,36 @@ range are clamped. The alpha component is ignored; wallpapers are always opaque.
 `piko.time` is measured in seconds from the moment the wallpaper started and does not advance
 while playback is paused, so animations resume where they stopped.
 
+#### Properties
+
+When the manifest declares properties, the prelude also contains a second uniform,
+`piko_props`, with one field per property, named after it:
+
+| Property | Field type | Value |
+|---|---|---|
+| `slider` | `f32` | The number. |
+| `bool` | `u32` | `1` when on, `0` when off. |
+| `select` | `u32` | The zero-based index of the chosen option in `options`. |
+| `color` | `vec3f` | sRGB-encoded red, green and blue in `0.0..=1.0`, ready to be returned from `piko_main`. |
+
+`text` properties are not available to shaders, and neither are properties whose name does
+not match `[a-z][a-z0-9_]*`. A wallpaper without usable properties has no `piko_props`.
+
+For the manifest in the example below the engine adds:
+
+```wgsl
+struct piko_props_t {
+    speed: f32,
+}
+@group(0) @binding(1) var<uniform> piko_props: piko_props_t;
+```
+
+Changing a value takes effect on the next frame, without restarting the wallpaper, so
+`piko.time` keeps running. A shader that multiplies `piko.time` by a property will therefore
+jump when the property changes; that is expected.
+
+#### Compilation
+
 The engine compiles the shader when the wallpaper is loaded. A shader that fails to compile
 MUST NOT be displayed, and the engine SHOULD report the compiler error to the user.
 
@@ -337,7 +370,7 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
         p -= 0.15 * normalize(p - m + 1e-4) / (1.0 + 8.0 * length(p - m));
     }
 
-    let t = piko.time * 0.2;
+    let t = piko.time * 0.2 * piko_props.speed;
     let v = sin(p.x * 6.0 + t) + sin(p.y * 7.0 - t) + sin(length(p) * 9.0 + t * 1.5);
     return vec4f(palette(v * 0.25 + t * 0.1), 1.0);
 }
