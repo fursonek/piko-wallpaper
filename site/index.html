@@ -6,17 +6,26 @@
 <title>Piko Wallpaper: live wallpapers for Windows, without the weight</title>
 <meta name="description" content="Free, open source live wallpapers for Windows 10 and 11. Shaders, videos and images behind your desktop icons, paused whenever you can't see them. No Steam, no account.">
 <meta name="color-scheme" content="dark">
-<meta name="theme-color" content="#16171c">
+<meta name="theme-color" content="#0b0c10">
 <meta property="og:type" content="website">
 <meta property="og:title" content="Piko Wallpaper">
 <meta property="og:description" content="Live wallpapers for Windows, without the weight. Free and open source.">
 <meta property="og:url" content="https://fursonek.github.io/piko-wallpaper/">
 <meta property="og:image" content="https://fursonek.github.io/piko-wallpaper/images/library.webp">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/bricolage-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="main.js"></script>
 </head>
 <body>
+
+<!-- The wallpaper behind the whole page. Two canvases, so one shader can fade into the next. -->
+<div class="stage" id="stage" aria-hidden="true">
+  <canvas></canvas>
+  <canvas></canvas>
+</div>
+<div class="veil veil-dim" aria-hidden="true"></div>
+<div class="veil veil-blur" aria-hidden="true"></div>
 
 <a class="skip" href="#why">Skip to content</a>
 
@@ -27,97 +36,104 @@
   </a>
   <nav class="bar-nav" aria-label="Sections">
     <a href="#why">Why Piko</a>
+    <a href="#wallpapers">Wallpapers</a>
     <a href="#compare">Compare</a>
-    <a href="#light">How light</a>
-    <a href="#format">Make your own</a>
-    <a href="#install">Install</a>
+    <a href="#pause">How light</a>
+    <a href="#make">Make your own</a>
   </nav>
-  <button class="engine" id="engine" type="button" aria-pressed="false" title="Pause or resume the wallpaper on this page">
-    <span class="engine-dot" aria-hidden="true"></span>
-    <span class="engine-text" id="engine-text" aria-live="polite">Starting</span>
+  <button class="hud" id="hud" type="button" aria-pressed="false" title="Pause or resume the wallpaper behind this page">
+    <span class="hud-dot" aria-hidden="true"></span>
+    <span class="hud-name" id="hud-name">Wallpaper</span>
+    <span class="hud-state" id="hud-state" aria-live="polite">starting</span>
   </button>
-  <a class="bar-link" href="https://github.com/fursonek/piko-wallpaper">GitHub</a>
+  <a class="btn btn-primary btn-small" href="https://github.com/fursonek/piko-wallpaper/releases/latest">Download</a>
 </header>
 
 <main id="top">
 
-<section class="desk" id="desk" aria-label="Piko Wallpaper">
-  <canvas class="desk-canvas" id="wallpaper" aria-hidden="true"></canvas>
-
-  <div class="desk-clock" aria-hidden="true">
-    <span class="desk-time" id="clock-time"></span>
-    <span class="desk-date" id="clock-date"></span>
+<section class="hero scene" data-veil="none" data-wallpaper="pick">
+  <div class="hero-clock" aria-hidden="true">
+    <span class="hero-time" id="clock-time"></span>
+    <span class="hero-date" id="clock-date"></span>
   </div>
 
-  <div class="pitch">
-    <h1>Live wallpapers for Windows, without the weight.</h1>
-    <p class="pitch-lede">Shaders, videos and images behind your desktop icons. Free, open
-      source, and paused the moment you can't see them.</p>
-    <div class="pitch-actions">
+  <div class="hero-copy">
+    <h1><span>Live wallpapers.</span> <span>Without the weight.</span></h1>
+    <p class="hero-lede">Shaders, videos and images behind your desktop icons on Windows.
+      Free, open source, and stopped the moment you can't see them.</p>
+    <div class="hero-actions">
       <a class="btn btn-primary" href="https://github.com/fursonek/piko-wallpaper/releases/latest">Download for Windows</a>
       <a class="btn" href="https://github.com/fursonek/piko-wallpaper">Read the source</a>
     </div>
-    <p class="pitch-fine">No Steam, no account, no admin rights. Windows 10 and 11, 64-bit.</p>
-  </div>
-
-  <div class="shelf">
-    <p class="shelf-caption" id="shelf-caption">The wallpapers that come in the box.</p>
-    <div class="shelf-row" id="shelf" role="group" aria-label="Bundled wallpapers"></div>
+    <p class="hero-fine" id="hero-fine">No Steam, no account, no admin rights.</p>
   </div>
 </section>
 
-<section class="band" id="why">
+<section class="scene band" id="why" data-veil="blur">
   <div class="wrap">
     <h2>Why not just use Wallpaper Engine?</h2>
     <p class="lede">I wanted animated wallpapers without Steam, without a store account and
       without something chewing on my GPU while I play a game. So I wrote a small engine in
-      Rust and an app to drive it. This is what you get from that.</p>
+      Rust and an app to drive it. This is what came out.</p>
 
-    <dl class="reasons">
+    <dl class="claims">
       <div>
-        <dt>It costs nothing</dt>
-        <dd>No purchase, no trial, no paid tier. Download the installer and you have all of it.</dd>
+        <dt>Free.</dt>
+        <dd>No purchase, no trial, no paid tier. Download the installer and you have all
+          of it.</dd>
       </div>
       <div>
-        <dt>No Steam and no account</dt>
+        <dt>No Steam. No account.</dt>
         <dd>One installer from GitHub. It installs for your user only, so it doesn't even
           ask for admin rights, and nothing has to stay signed in.</dd>
       </div>
       <div>
-        <dt>A wallpaper can't run a program</dt>
-        <dd>A wallpaper package is data: pictures, video, shader source. There is no way for
-          one to start an executable, and the engine never touches the network.</dd>
+        <dt>Wallpapers can't run code.</dt>
+        <dd>A wallpaper package is data: pictures, video, shader source. There is no way
+          for one to start a program, and the engine never touches the network.</dd>
       </div>
       <div>
-        <dt>It stops when you can't see it</dt>
+        <dt>Stops when you can't see it.</dt>
         <dd>A fullscreen game, a maximized window, a locked PC, a laptop on battery. A
-          hidden wallpaper does no GPU work at all. <a href="#light">See the numbers.</a></dd>
+          hidden wallpaper does no GPU work at all. <a href="#pause">Try it on this page.</a></dd>
       </div>
       <div>
-        <dt>You can read every line</dt>
+        <dt>Open source.</dt>
         <dd>The engine, the app and the command line are GPL-3.0-or-later. If you want to
-          know what runs behind your icons all day, it is all in the repository.</dd>
+          know what runs behind your icons all day, read it.</dd>
       </div>
       <div>
-        <dt>The format is open</dt>
-        <dd>A wallpaper is a folder with a <code>wallpaper.toml</code>. The spec is published
-          under MIT or Apache-2.0, so what you make isn't tied to this app.</dd>
+        <dt>An open format.</dt>
+        <dd>A wallpaper is a folder with a <code>wallpaper.toml</code>. The spec is
+          published under MIT or Apache-2.0, so what you make isn't tied to this app.</dd>
       </div>
       <div>
-        <dt>Everything is scriptable</dt>
-        <dd><code>piko</code> does all the app does from a terminal, with JSON output. Change
-          wallpapers from a hotkey, a scheduled task or your own script.</dd>
+        <dt>Scriptable.</dt>
+        <dd><code>piko</code> does everything the app does from a terminal, with JSON
+          output. Change wallpapers from a hotkey, a scheduled task or your own script.</dd>
       </div>
       <div>
-        <dt>Your Wallpaper Engine videos come along</dt>
-        <dd>Already own it? Piko finds the video wallpapers Steam has downloaded and imports
-          them from disk. You don't have to choose.</dd>
+        <dt>Keeps your Wallpaper Engine videos.</dt>
+        <dd>Already own it? Piko finds the video wallpapers Steam has downloaded and
+          imports them from disk. You don't have to choose.</dd>
       </div>
     </dl>
   </div>
 </section>
 
-<section class="band band-alt" id="compare">
+<section class="scene gallery" id="wallpapers" data-veil="none" data-wallpaper="pick">
+  <div class="wrap">
+    <h2>18 wallpapers in the box. Pick one.</h2>
+    <div class="names" id="names" role="group" aria-label="Bundled wallpapers"></div>
+    <p class="gallery-about" id="gallery-about">Every one of them is a shader of about two
+      kilobytes, and this page is running the same files the installer ships.</p>
+    <div class="controls" id="controls" role="group" aria-label="Settings of this wallpaper" hidden></div>
+    <p class="gallery-note">The controls come from the wallpaper's own manifest. The app
+      shows the same ones from the next release on.</p>
+  </div>
+</section>
+
+<section class="scene band" id="compare" data-veil="blur">
   <div class="wrap">
     <h2>Side by side</h2>
     <p class="lede">Piko next to the two live wallpaper apps most people on Windows end up
@@ -205,14 +221,13 @@
   </div>
 </section>
 
-<section class="band" id="light">
+<section class="scene band" id="pause" data-veil="dim" data-wallpaper="pick">
   <div class="wrap split">
     <div>
-      <h2>It stops when you can't see it</h2>
-      <p class="lede">The wallpaper at the top of this page works the same way. Once you
-        scrolled past it, it stopped drawing. Right now it is
-        <strong id="engine-mirror">paused</strong>.</p>
-      <p>On your desktop, Piko pauses for:</p>
+      <h2>Cover it, and it stops.</h2>
+      <p class="lede">Not slowed down. Stopped: no frames, no GPU work. Maximize the window
+        on the right and watch the counter.</p>
+      <p>On your desktop, Piko does this for:</p>
       <ul class="plain">
         <li>a fullscreen game or video</li>
         <li>a maximized window that covers the wallpaper</li>
@@ -226,6 +241,22 @@
     </div>
 
     <div>
+      <div class="demo-slot">
+      <div class="win" id="demo" role="group" aria-label="A window you can maximize">
+        <div class="win-bar">
+          <span class="win-title">Some game</span>
+          <button class="win-max" id="demo-toggle" type="button" aria-pressed="false">Maximize</button>
+        </div>
+        <div class="win-body">
+          <p class="demo-count"><span id="demo-frames">0</span></p>
+          <p class="demo-label" id="demo-label">frames drawn by the wallpaper in the last second</p>
+          <p class="demo-hint" id="demo-hint">This window is small, so the wallpaper behind
+            the page keeps running.</p>
+        </div>
+      </div>
+      </div>
+
+      <div class="panel">
       <table class="numbers">
         <caption>What the engine uses on my PC</caption>
         <thead>
@@ -240,71 +271,54 @@
         </tbody>
       </table>
       <p class="note">CPU is a share of one core. Windows 11, three monitors, Radeon RX 7900
-        XTX, release build. One machine, not a benchmark. Most of the memory is the graphics
-        driver, which the engine only opens while something is being shown.</p>
+        XTX, release build. One machine, not a benchmark.</p>
+      </div>
     </div>
   </div>
 </section>
 
-<section class="band band-alt" id="app">
+<section class="scene band" id="app" data-veil="blur">
   <div class="wrap">
-    <h2>The app</h2>
-    <p class="lede">A small window you open to change something and then close. The engine
-      keeps going without it.</p>
+    <h2>A small app you open, use and close</h2>
+    <p class="lede">The engine keeps going without it, as one background process with an
+      icon in the notification area.</p>
 
-    <div class="tour">
-      <figure class="tour-shot">
-        <img src="images/library.webp" width="2200" height="1440" loading="lazy" alt="The library window: three monitors at the top showing their wallpapers, a grid of wallpapers below">
-      </figure>
-      <div class="tour-text">
-        <h3>Every monitor on its own</h3>
-        <p>Your displays sit at the top, laid out the way they sit on your desk. Drag a
-          wallpaper onto one to set it. Each display keeps its own wallpaper and scaling.</p>
-        <h3>Drop files in</h3>
-        <p>Images, videos and <code>.wgsl</code> shaders. Drop them on the window and they
-          are in the library.</p>
-      </div>
-    </div>
+    <figure class="shot shot-wide">
+      <img src="images/library.webp" width="2200" height="1440" loading="lazy" alt="The library window: three monitors at the top showing their wallpapers, a grid of wallpapers below">
+      <figcaption><b>Every monitor on its own.</b> Your displays sit at the top, laid out
+        the way they sit on your desk. Drag a wallpaper onto one to set it, or drop your own
+        images, videos and shaders on the window.</figcaption>
+    </figure>
 
-    <div class="tour tour-flip">
-      <figure class="tour-shot">
+    <div class="shots">
+      <figure class="shot">
         <img src="images/details.webp" loading="lazy" alt="A wallpaper's details panel with a preview and a choice of display">
+        <figcaption><b>Discover.</b> Search MotionBGs, Wallhaven, Pexels and Pixabay from
+          inside the app. The app only goes online when you search or download. The engine
+          never does.</figcaption>
       </figure>
-      <div class="tour-text">
-        <h3>Discover</h3>
-        <p>Search MotionBGs, Wallhaven, Pexels and Pixabay from inside the app and add what
-          you like with a click. Every download keeps a link back to its source.</p>
-        <p>The app only goes online when you search or download. The engine never does.</p>
-      </div>
-    </div>
-
-    <div class="tour">
-      <figure class="tour-shot">
+      <figure class="shot">
         <img src="images/clock.webp" loading="lazy" alt="The clock settings with a live preview">
+        <figcaption><b>A clock behind your icons.</b> Drawn on the wallpaper in any font
+          you have installed. Click where it should go, then set the colour, size, shadow
+          and date format.</figcaption>
       </figure>
-      <div class="tour-text">
-        <h3>A clock behind your icons</h3>
-        <p>Drawn on the wallpaper in any font you have installed. Click where it should go,
-          then set the colour, size, shadow and date format. The desktop updates while you
-          drag the sliders.</p>
-        <p>Also in there: frame-rate limits, start with Windows, light and dark themes,
-          English and Polish.</p>
-      </div>
     </div>
   </div>
 </section>
 
-<section class="band" id="format">
+<section class="scene make" id="make" data-veil="none" data-wallpaper="editor">
   <div class="wrap">
-    <h2>A wallpaper is a text file</h2>
-    <p class="lede">A shader wallpaper is one WGSL file with a <code>piko_main</code>
-      function. Edit the one below. It compiles as you type, with the same wrapper the
-      engine uses.</p>
-
-    <div class="lab">
-      <div class="lab-editor">
-        <label class="lab-name" for="lab-source">my-shader.wgsl</label>
-        <textarea id="lab-source" spellcheck="false" autocomplete="off" autocapitalize="off" rows="17">fn piko_main(frag_coord: vec2f) -> vec4f {
+    <div class="win make-win">
+      <div class="win-bar">
+        <label class="win-title" for="lab-source">my-shader.wgsl</label>
+      </div>
+      <div class="make-head">
+        <h2>A wallpaper is a text file.</h2>
+        <p>Edit this one. The whole page behind it is your shader, compiled as you type
+          with the same wrapper the engine uses.</p>
+      </div>
+      <textarea id="lab-source" spellcheck="false" autocomplete="off" autocapitalize="off" rows="17">fn piko_main(frag_coord: vec2f) -> vec4f {
     let uv = frag_coord / piko.resolution;
     let t = piko.time * 0.4;
 
@@ -313,83 +327,86 @@
              + sin((uv.x + uv.y) * 2.5 + t * 0.7);
     let k = 0.5 + 0.5 * sin(wave);
 
-    // Change these three colours and watch the preview.
+    // Change these three colours and watch the page.
     let night = vec3f(0.07, 0.08, 0.26);
     let violet = vec3f(0.48, 0.32, 0.95);
     let peach = vec3f(1.0, 0.62, 0.55);
     return vec4f(mix(mix(night, violet, k), peach, k * k * k), 1.0);
 }</textarea>
-        <output class="lab-status" id="lab-status" for="lab-source"></output>
-      </div>
-      <canvas class="lab-canvas" id="lab-canvas" aria-label="Live preview of the shader"></canvas>
+      <output class="lab-status" id="lab-status" for="lab-source"></output>
+      <p class="make-foot">Save it, drop it on the app or run
+        <code>piko set my-shader.wgsl</code>, and it is on your desktop.
+        <a href="https://github.com/fursonek/piko-wallpaper/blob/main/spec/wallpaper-format.md">Format spec</a>,
+        <a href="https://github.com/fursonek/piko-wallpaper/tree/main/examples/wallpapers">bundled wallpapers</a>.</p>
     </div>
+  </div>
+</section>
 
-    <p>You get <code>piko.resolution</code>, <code>piko.time</code>, <code>piko.delta</code>,
-      <code>piko.frame</code> and <code>piko.mouse</code>. Save the file, drop it on the app
-      or run <code>piko set my-shader.wgsl</code>, and it is on your desktop. All 18 bundled
-      wallpapers are written this way, a couple of kilobytes each, and they are in the
-      repository to read and change.</p>
-    <p><a href="https://github.com/fursonek/piko-wallpaper/blob/main/spec/wallpaper-format.md">Read the format spec</a>
-      or <a href="https://github.com/fursonek/piko-wallpaper/tree/main/examples/wallpapers">browse the bundled wallpapers</a>.</p>
-
-    <h3 class="cli-title" id="cli">And a command line for the rest</h3>
-<pre class="term" tabindex="0" aria-labelledby="cli"><code><span class="c">piko set</span> ~/Videos/waves.mp4         <span class="m"># import a file, show it on every monitor</span>
+<section class="scene band" id="cli" data-veil="blur">
+  <div class="wrap">
+    <h2>And a command line for the rest</h2>
+    <p class="lede"><code>piko</code> talks to the running engine and does everything the
+      app does.</p>
+    <div class="win term-win">
+      <div class="win-bar"><span class="win-title">Terminal</span></div>
+<pre class="term" tabindex="0"><code><span class="c">piko set</span> ~/Videos/waves.mp4         <span class="m"># import a file, show it on every monitor</span>
 <span class="c">piko set</span> piko.outrun -m DISPLAY2    <span class="m"># an installed wallpaper on one monitor</span>
 <span class="c">piko fit</span> contain -m DISPLAY2        <span class="m"># cover | contain | stretch | center</span>
 <span class="c">piko pause</span>                          <span class="m"># or resume, or toggle</span>
 <span class="c">piko clock</span> on
 <span class="c">piko status</span> --json                  <span class="m"># engine state and monitors, for scripts</span></code></pre>
+    </div>
   </div>
 </section>
 
-<section class="band band-alt" id="install">
-  <div class="wrap split">
-    <div>
-      <h2>Install</h2>
-      <ol class="steps">
-        <li>Download <code>Piko.Wallpaper_x.y.z_x64-setup.exe</code> from the releases page.</li>
-        <li>Run it. The installer isn't code-signed yet, so SmartScreen warns about an
-          unknown publisher: click "More info", then "Run anyway".</li>
-        <li>Open Piko Wallpaper from the Start menu and drag a wallpaper onto a monitor.</li>
-      </ol>
-      <p><a class="btn btn-primary" href="https://github.com/fursonek/piko-wallpaper/releases/latest">Download for Windows</a></p>
-      <p class="note">This is 0.1, the first public version, tested mostly on Windows 11.
-        Expect rough edges. To remove it, use Settings, Apps, Installed apps.</p>
-    </div>
-
-    <div>
-      <h3>What's next</h3>
-      <ul class="plain">
-        <li>Wallpaper properties in the app and audio reactivity</li>
-        <li>Web wallpapers in a sandbox</li>
-        <li>Playlists and schedules</li>
-        <li><code>.piko</code> packages and an online gallery</li>
-        <li>Signed releases, automatic updates and a winget package</li>
-        <li>Later: Linux, macOS, scene wallpapers, HDR</li>
-      </ul>
-      <p>Bug reports from real machines help the most right now, especially from different
-        Windows builds, GPUs and monitor setups.
-        <a href="https://github.com/fursonek/piko-wallpaper/issues">Open an issue.</a></p>
+<section class="scene final" id="install" data-veil="none" data-wallpaper="piko.dusk">
+  <div class="wrap">
+    <h2>Put it on your desktop.</h2>
+    <div class="final-grid">
+      <div>
+        <ol class="steps">
+          <li>Download <code>Piko.Wallpaper_x.y.z_x64-setup.exe</code> from the releases page.</li>
+          <li>Run it. The installer isn't code-signed yet, so SmartScreen warns about an
+            unknown publisher: click "More info", then "Run anyway".</li>
+          <li>Open Piko Wallpaper from the Start menu and drag a wallpaper onto a monitor.</li>
+        </ol>
+        <p><a class="btn btn-primary btn-big" href="https://github.com/fursonek/piko-wallpaper/releases/latest">Download for Windows</a></p>
+        <p class="note">Windows 10 and 11, 64-bit. This is 0.1, the first public version,
+          tested mostly on Windows 11, so expect rough edges.</p>
+      </div>
+      <div>
+        <h3>What's next</h3>
+        <ul class="plain">
+          <li>Audio reactivity</li>
+          <li>Web wallpapers in a sandbox</li>
+          <li>Playlists and schedules</li>
+          <li><code>.piko</code> packages and an online gallery</li>
+          <li>Signed releases, automatic updates and a winget package</li>
+          <li>Later: Linux, macOS, scene wallpapers, HDR</li>
+        </ul>
+        <p>Bug reports from real machines help the most right now.
+          <a href="https://github.com/fursonek/piko-wallpaper/issues">Open an issue.</a></p>
+      </div>
     </div>
   </div>
+
+  <footer class="foot">
+    <div class="wrap">
+      <p>Piko Wallpaper is free software under
+        <a href="https://github.com/fursonek/piko-wallpaper/blob/main/LICENSE">GPL-3.0-or-later</a>.
+        The wallpaper format and the bundled wallpapers are MIT or Apache-2.0. An
+        independent project with no connection to Wallpaper Engine, Lively Wallpaper or
+        their developers; those names belong to their owners. This page loads nothing from
+        third parties and sets no cookies.</p>
+      <p class="foot-links"><a href="https://github.com/fursonek/piko-wallpaper">GitHub</a>
+        <a href="https://github.com/fursonek/piko-wallpaper/releases">Releases</a>
+        <a href="https://github.com/fursonek/piko-wallpaper/blob/main/CHANGELOG.md">Changelog</a>
+        <a href="https://github.com/fursonek/piko-wallpaper/blob/main/SECURITY.md">Security</a></p>
+    </div>
+  </footer>
 </section>
 
 </main>
-
-<footer class="foot">
-  <div class="wrap">
-    <p>Piko Wallpaper is free software under
-      <a href="https://github.com/fursonek/piko-wallpaper/blob/main/LICENSE">GPL-3.0-or-later</a>.
-      The wallpaper format and the bundled wallpapers are MIT or Apache-2.0.</p>
-    <p>An independent project with no connection to Wallpaper Engine, Lively Wallpaper or
-      their developers. Those names belong to their owners. This page loads nothing from
-      third parties and sets no cookies.</p>
-    <p><a href="https://github.com/fursonek/piko-wallpaper">GitHub</a>
-      <a href="https://github.com/fursonek/piko-wallpaper/releases">Releases</a>
-      <a href="https://github.com/fursonek/piko-wallpaper/blob/main/CHANGELOG.md">Changelog</a>
-      <a href="https://github.com/fursonek/piko-wallpaper/blob/main/SECURITY.md">Security</a></p>
-  </div>
-</footer>
 
 </body>
 </html>

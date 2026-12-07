@@ -19,6 +19,7 @@ await mkdir(join(out, 'wallpapers'), { recursive: true });
 for (const file of ['index.html', 'style.css', 'main.js']) {
   await cp(join(site, file), join(out, file));
 }
+await cp(join(site, 'fonts'), join(out, 'fonts'), { recursive: true });
 await cp(join(repo, 'apps/desktop/app-icon.svg'), join(out, 'icon.svg'));
 for (const image of ['library.webp', 'details.webp', 'clock.webp', 'wallpapers.webp']) {
   await cp(join(repo, 'docs/images', image), join(out, 'images', image));
@@ -26,6 +27,26 @@ for (const image of ['library.webp', 'details.webp', 'clock.webp', 'wallpapers.w
 
 // Sorted by id, which is also the order of the cells in docs/images/wallpapers.webp.
 const examples = join(repo, 'examples/wallpapers');
+// The manifests only use a small, regular part of TOML, so a few lines read them: top-level
+// strings, and one [properties.<name>] table per setting the wallpaper offers.
+function properties(toml) {
+  const found = [];
+  let current = null;
+  for (const line of toml.split(/\r?\n/)) {
+    const table = line.match(/^\[(.+)\]\s*$/);
+    if (table) {
+      const name = table[1].match(/^properties\.([a-z][a-z0-9_]*)$/)?.[1];
+      current = name ? { name } : null;
+      if (current) found.push(current);
+      continue;
+    }
+    const pair = current && line.match(/^(\w+)\s*=\s*(.+?)\s*$/);
+    if (pair) current[pair[1]] = JSON.parse(pair[2]);
+  }
+  // Sorted by name, the order the engine lays the fields of `piko_props` out in.
+  return found.filter((p) => p.type !== 'text').sort((a, b) => (a.name < b.name ? -1 : 1));
+}
+
 const field = (toml, key) => toml.match(new RegExp(`^${key}\\s*=\\s*"(.*)"\\s*$`, 'm'))?.[1] ?? '';
 const wallpapers = [];
 for (const id of (await readdir(examples)).sort()) {
@@ -38,6 +59,7 @@ for (const id of (await readdir(examples)).sort()) {
     name: field(manifest, 'name'),
     description: field(manifest, 'description'),
     bytes: (await stat(shader)).size,
+    properties: properties(manifest),
   });
 }
 await writeFile(join(out, 'wallpapers.json'), JSON.stringify(wallpapers));
