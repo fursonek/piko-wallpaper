@@ -16,6 +16,7 @@ import type {
   OnlinePage,
   OnlineQuery,
   Status,
+  TomlValue,
   WallpaperEntry,
 } from './types';
 
@@ -51,6 +52,11 @@ export const api = {
   /** `monitor: null` changes every monitor. */
   setFit: (fit: FitMode, monitor: string | null) => call<void>('set_fit', { fit, monitor }),
   setClock: (clock: Clock) => call<void>('set_clock', { clock }),
+  /** Sets one property of a wallpaper; `null` puts it back to its default. */
+  setProperty: (wallpaper: string, name: string, value: TomlValue | null) =>
+    call<void>('set_property', { wallpaper, name, value }),
+  /** Puts every property of a wallpaper back to its default. */
+  resetProperties: (wallpaper: string) => call<void>('reset_properties', { wallpaper }),
   /** Names of the installed fonts the clock can use. */
   listFonts: () => call<string[]>('list_fonts'),
   /** Searches one source of wallpapers. */

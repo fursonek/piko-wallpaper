@@ -174,6 +174,25 @@ async fn set_clock(daemon: State<'_, Shared>, clock: Clock) -> CmdResult<()> {
     blocking(&daemon, move |d| expect_ok(d.call(Request::SetClock { clock })?)).await
 }
 
+/// Sets one property of a wallpaper; no value puts it back to its default.
+#[tauri::command]
+async fn set_property(
+    daemon: State<'_, Shared>,
+    wallpaper: String,
+    name: String,
+    value: Option<toml::Value>,
+) -> CmdResult<()> {
+    blocking(&daemon, move |d| {
+        expect_ok(d.call(Request::SetProperty { wallpaper, name, value })?)
+    })
+    .await
+}
+
+#[tauri::command]
+async fn reset_properties(daemon: State<'_, Shared>, wallpaper: String) -> CmdResult<()> {
+    blocking(&daemon, move |d| expect_ok(d.call(Request::ResetProperties { wallpaper })?)).await
+}
+
 /// Installed fonts the clock can be drawn in.
 #[tauri::command]
 async fn list_fonts() -> CmdResult<Vec<String>> {
@@ -323,6 +342,8 @@ pub fn run() {
             update_settings,
             set_fit,
             set_clock,
+            set_property,
+            reset_properties,
             list_fonts,
             online_search,
             online_add,

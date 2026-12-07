@@ -9,6 +9,7 @@ import {
   type Config,
   type MonitorStatus,
   type Status,
+  type TomlValue,
   type WallpaperEntry,
   type FitMode,
   type WallpaperKind,
@@ -22,6 +23,8 @@ const POLL_MS = 1000;
 const SAVE_DEBOUNCE_MS = 400;
 /** Short, so the clock on the desktop follows the controls almost live. */
 const CLOCK_DEBOUNCE_MS = 120;
+/** The same for the wallpaper while its properties are dragged. */
+const PROPERTY_DEBOUNCE_MS = 80;
 
 class AppState {
   connection = $state<Connection>('connecting');
@@ -49,6 +52,8 @@ class AppState {
   #savedConfig: Config | null = null;
   #saveTimer: ReturnType<typeof setTimeout> | null = null;
   #clockTimer: ReturnType<typeof setTimeout> | null = null;
+  /** Pending property saves, by wallpaper id and property name. */
+  #propertyTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
   /** Called once on startup: connect, start the engine if needed, begin polling. */
   async init() {
@@ -139,6 +144,7 @@ class AppState {
   async loadConfig() {
     try {
       const config = await api.getConfig();
+      config.properties ??= {};
       this.#savedConfig = structuredClone(config);
       this.config = config;
       i18n.lang = resolveLanguage(config.general.language);
@@ -274,6 +280,60 @@ class AppState {
       this.saveState = 'error';
       toast('error', t('settings.saveFailed', { error: errorMessage(error) }));
     }
+  }
+
+  /** Changes one property of a wallpaper; the wallpaper on the desktop follows right away. */
+  setProperty(wallpaper: string, name: string, value: TomlValue) {
+    if (!this.config) return;
+    (this.config.properties[wallpaper] ??= {})[name] = value;
+    const key = `${wallpaper}\n${name}`;
+    clearTimeout(this.#propertyTimers.get(key));
+    this.#propertyTimers.set(
+      key,
+      setTimeout(() => {
+        this.#propertyTimers.delete(key);
+        void this.#saveProperty(wallpaper, name);
+      }, PROPERTY_DEBOUNCE_MS),
+    );
+  }
+
+  async #saveProperty(wallpaper: string, name: string) {
+    const value = this.config?.properties[wallpaper]?.[name];
+    if (value === undefined) return;
+    try {
+      await api.setProperty(wallpaper, name, value);
+      if (this.#savedConfig) (this.#savedConfig.properties[wallpaper] ??= {})[name] = value;
+    } catch (error) {
+      this.#restoreProperties(wallpaper);
+      toast('error', t('settings.saveFailed', { error: errorMessage(error) }));
+    }
+  }
+
+  /** Puts every property of a wallpaper back to its default. */
+  async resetProperties(wallpaper: string) {
+    if (!this.config) return;
+    for (const [key, timer] of this.#propertyTimers) {
+      if (key.startsWith(`${wallpaper}\n`)) {
+        clearTimeout(timer);
+        this.#propertyTimers.delete(key);
+      }
+    }
+    delete this.config.properties[wallpaper];
+    try {
+      await api.resetProperties(wallpaper);
+      if (this.#savedConfig) delete this.#savedConfig.properties[wallpaper];
+    } catch (error) {
+      this.#restoreProperties(wallpaper);
+      toast('error', t('settings.saveFailed', { error: errorMessage(error) }));
+    }
+  }
+
+  /** Goes back to the values the engine last accepted for a wallpaper. */
+  #restoreProperties(wallpaper: string) {
+    if (!this.config) return;
+    const saved = this.#savedConfig?.properties[wallpaper];
+    if (saved) this.config.properties[wallpaper] = structuredClone(saved);
+    else delete this.config.properties[wallpaper];
   }
 
   async #save() {

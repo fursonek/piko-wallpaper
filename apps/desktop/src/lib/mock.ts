@@ -74,6 +74,12 @@ let wallpapers: WallpaperEntry[] = [
     tags: ['abstract', 'colorful'],
     description: 'A classic plasma effect with slowly drifting colours. Reacts to audio when allowed.',
     permissions: ['audio'],
+    properties: {
+      speed: { type: 'slider', label: 'Speed', min: 0.1, max: 3, default: 1, step: 0.1 },
+      tint: { type: 'color', label: 'Tint', default: '#6672f5' },
+      glow: { type: 'bool', label: 'Glow', default: true },
+      palette: { type: 'select', label: 'Palette', options: ['sunset', 'ocean', 'neon'], default: 'sunset' },
+    },
   }),
   entry('dev.piko.clock', 'Minimal Clock', 'web', 'index.html', {
     author: 'Piko Wallpaper',
@@ -113,7 +119,8 @@ let config: Config = {
     on_remote_session: 'pause',
     pause_for_apps: ['eldenring.exe'],
   },
-  monitors: { [ALL_MONITORS]: { wallpaper: 'dev.piko.aurora', fit: 'cover', properties: {} } },
+  monitors: { [ALL_MONITORS]: { wallpaper: 'dev.piko.aurora', fit: 'cover' } },
+  properties: {},
 };
 let paused = false;
 // Query switches for designing edge states:
@@ -197,16 +204,16 @@ export async function mockInvoke(command: string, args: Record<string, unknown>)
       const { wallpaper, monitor } = args as { wallpaper: string; monitor: string | null };
       if (!wallpapers.some((w) => w.manifest.id === wallpaper)) throw `unknown wallpaper \`${wallpaper}\``;
       if (monitor === null) {
-        config.monitors = { [ALL_MONITORS]: { wallpaper, fit: 'cover', properties: {} } };
+        config.monitors = { [ALL_MONITORS]: { wallpaper, fit: 'cover' } };
       } else {
-        config.monitors[monitor] = { ...(config.monitors[monitor] ?? { fit: 'cover', properties: {} }), wallpaper };
+        config.monitors[monitor] = { ...(config.monitors[monitor] ?? { fit: 'cover' }), wallpaper };
       }
       return null;
     }
     case 'clear_wallpaper': {
       const { monitor } = args as { monitor: string | null };
       if (monitor === null) config.monitors = {};
-      else config.monitors[monitor] = { ...(config.monitors[monitor] ?? { fit: 'cover', properties: {} }), wallpaper: null };
+      else config.monitors[monitor] = { ...(config.monitors[monitor] ?? { fit: 'cover' }), wallpaper: null };
       return null;
     }
     case 'import':
@@ -243,6 +250,21 @@ export async function mockInvoke(command: string, args: Record<string, unknown>)
     }
     case 'list_fonts':
       return ['Arial', 'Bahnschrift', 'Cascadia Mono', 'Consolas', 'Georgia', 'Impact', 'Segoe Script', 'Segoe UI', 'Times New Roman', 'Verdana'];
+    case 'set_property': {
+      const { wallpaper, name, value } = args as { wallpaper: string; name: string; value: Config['properties'][string][string] | null };
+      if (name === 'fail') throw 'mock: refusing to save `fail` (rollback test)';
+      const values = { ...config.properties[wallpaper] };
+      if (value === null) delete values[name];
+      else values[name] = value;
+      config = { ...config, properties: { ...config.properties, [wallpaper]: values } };
+      return null;
+    }
+    case 'reset_properties': {
+      const properties = { ...config.properties };
+      delete properties[args.wallpaper as string];
+      config = { ...config, properties };
+      return null;
+    }
     case 'set_clock':
       config = { ...config, clock: clone(args.clock as Config['clock']) };
       return null;
@@ -301,7 +323,7 @@ export async function mockInvoke(command: string, args: Record<string, unknown>)
       const { fit, monitor } = args as { fit: Config['monitors'][string]['fit']; monitor: string | null };
       const key = monitor ?? ALL_MONITORS;
       if (!monitor) for (const settings of Object.values(config.monitors)) settings.fit = fit;
-      config.monitors[key] = { ...(config.monitors[key] ?? { wallpaper: null, properties: {} }), fit };
+      config.monitors[key] = { ...(config.monitors[key] ?? { wallpaper: null }), fit };
       return null;
     }
     default:

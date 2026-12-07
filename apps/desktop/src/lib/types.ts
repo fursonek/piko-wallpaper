@@ -86,7 +86,6 @@ export type TomlValue = string | number | boolean | TomlValue[] | { [key: string
 export interface MonitorConfig {
   wallpaper: string | null;
   fit: FitMode;
-  properties: Record<string, TomlValue>;
 }
 
 /** `ClockPosition`, `rename_all = "kebab-case"`. */
@@ -166,6 +165,8 @@ export interface Config {
   clock: Clock;
   /** Keyed by stable monitor id; `"*"` ({@link ALL_MONITORS}) is the default entry. */
   monitors: Record<string, MonitorConfig>;
+  /** What the user chose for wallpaper properties: wallpaper id, then property name. */
+  properties: Record<string, Record<string, TomlValue>>;
 }
 
 export const ALL_MONITORS = '*';

@@ -8,6 +8,7 @@
   import { t } from '../i18n.svelte';
   import type { WallpaperEntry } from '../types';
   import Preview from './Preview.svelte';
+  import PropertyControls from './PropertyControls.svelte';
 
   let { entry }: { entry: WallpaperEntry } = $props();
 
@@ -102,6 +103,10 @@
           {m.description ?? t('details.noDescription')}
         </p>
       </div>
+
+      {#if m.type === 'shader' && app.config}
+        <PropertyControls {entry} />
+      {/if}
 
       <dl class="border-t border-line text-[12.5px]">
         {#each meta as item (item.label)}

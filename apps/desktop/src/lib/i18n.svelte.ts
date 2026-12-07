@@ -92,6 +92,8 @@ const en = {
   'details.remove': 'Remove from library',
   'details.removeConfirm': 'Click again to remove',
   'details.removed': '{name} removed',
+  'details.customize': 'Customize',
+  'details.resetProperties': 'Reset',
   'details.folder': 'Folder',
 
   'permission.audio': 'Audio',
@@ -358,6 +360,8 @@ const pl: Dict = {
   'details.remove': 'Usuń z biblioteki',
   'details.removeConfirm': 'Kliknij ponownie, aby usunąć',
   'details.removed': 'Usunięto {name}',
+  'details.customize': 'Dostosuj',
+  'details.resetProperties': 'Przywróć',
   'details.folder': 'Folder',
 
   'permission.audio': 'Dźwięk',
