@@ -300,8 +300,6 @@ pub struct MonitorConfig {
     /// Id of the assigned wallpaper, if any.
     pub wallpaper: Option<String>,
     pub fit: FitMode,
-    /// Values for the wallpaper's declared properties.
-    pub properties: BTreeMap<String, toml::Value>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -313,6 +311,9 @@ pub struct Config {
     /// Per-monitor settings keyed by stable monitor id. The key `"*"` is the default for
     /// monitors without their own entry.
     pub monitors: BTreeMap<String, MonitorConfig>,
+    /// What the user chose for the properties of each wallpaper, keyed by wallpaper id and
+    /// then by property name. A wallpaper has one set of values, whichever monitor shows it.
+    pub properties: BTreeMap<String, BTreeMap<String, toml::Value>>,
 }
 
 /// Key in [`Config::monitors`] that applies to every monitor without its own entry.
@@ -397,6 +398,25 @@ mod tests {
         assert_eq!(parse_color("#1e90ff"), Some([0x1e, 0x90, 0xff]));
         assert_eq!(parse_color("#fff"), Some([255, 255, 255]));
         assert_eq!(parse_color("#żółć"), None);
+    }
+
+    #[test]
+    fn properties_are_kept_per_wallpaper() {
+        let text = r##"
+[monitors."*"]
+wallpaper = "piko.rain"
+properties = {}
+
+[properties."piko.rain"]
+speed = 1.5
+tint = "#88aaff"
+"##;
+        let config: Config = toml::from_str(text).unwrap();
+        // The per-monitor table of 0.1 is ignored.
+        assert_eq!(config.monitor("any").wallpaper.as_deref(), Some("piko.rain"));
+        assert_eq!(config.properties["piko.rain"]["speed"], toml::Value::Float(1.5));
+        let saved = toml::to_string_pretty(&config).unwrap();
+        assert_eq!(toml::from_str::<Config>(&saved).unwrap(), config);
     }
 
     #[test]
