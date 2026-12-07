@@ -1,6 +1,7 @@
 //! Piko Wallpaper desktop UI: a thin client of the daemon's IPC protocol.
 
 mod daemon;
+pub mod online;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -10,7 +11,7 @@ use piko_core::{Config, FitMode, WallpaperEntry};
 use piko_ipc::{Request, Response, Status};
 use serde::Serialize;
 use tauri::webview::PageLoadEvent;
-use tauri::{AppHandle, Manager, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 
 use daemon::Daemon;
 
@@ -168,6 +169,104 @@ async fn set_fit(
     blocking(&daemon, move |d| expect_ok(d.call(Request::SetFit { fit, monitor })?)).await
 }
 
+/// Searches one source of wallpapers.
+#[tauri::command]
+async fn online_search(
+    app: AppHandle,
+    http: State<'_, Arc<online::Http>>,
+    query: online::Query,
+) -> CmdResult<online::Page> {
+    let http = Arc::clone(http.inner());
+    let page = tauri::async_runtime::spawn_blocking(move || online::search(&http, &query))
+        .await
+        .map_err(|e| e.to_string())??;
+    if page.items.iter().any(|item| item.thumb_is_file) {
+        // Thumbnails of on-disk sources are shown straight from their folders.
+        for dir in online::thumbnail_dirs() {
+            let _ = app.asset_protocol_scope().allow_directory(dir, true);
+        }
+    }
+    Ok(page)
+}
+
+/// Progress of a download, sent to the webview as the `online-progress` event.
+#[derive(Clone, Serialize)]
+struct DownloadProgress<'a> {
+    id: &'a str,
+    received: u64,
+    total: Option<u64>,
+}
+
+/// Downloads a search result (or reads it from disk) and adds it to the library.
+#[tauri::command]
+async fn online_add(
+    app: AppHandle,
+    daemon: State<'_, Shared>,
+    http: State<'_, Arc<online::Http>>,
+    item: online::Item,
+    variant: usize,
+) -> CmdResult<WallpaperEntry> {
+    let http = Arc::clone(http.inner());
+    let daemon = Arc::clone(daemon.inner());
+    let emitter = app.clone();
+    let entry = tauri::async_runtime::spawn_blocking(move || -> CmdResult<WallpaperEntry> {
+        let downloads = piko_core::paths::data_dir().join("downloads");
+        let mut last = std::time::Instant::now();
+        let mut report = |received: u64, total: Option<u64>| {
+            // A few updates a second are plenty for a progress bar.
+            let done = total == Some(received);
+            if done || last.elapsed() >= std::time::Duration::from_millis(120) {
+                last = std::time::Instant::now();
+                let progress = DownloadProgress { id: &item.wallpaper_id, received, total };
+                let _ = emitter.emit("online-progress", progress);
+            }
+        };
+        let fetched = online::fetch(&http, &item, variant, &downloads, &mut report)?;
+        let response = daemon.call(Request::ImportAs {
+            path: fetched.file.clone(),
+            meta: fetched.meta,
+            preview: fetched.preview.clone(),
+        });
+        for file in &fetched.temporary {
+            let _ = std::fs::remove_file(file);
+        }
+        match response? {
+            Response::Wallpaper(entry) => Ok(*entry),
+            other => Err(unexpected(other)),
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    allow_previews(&app, &entry);
+    Ok(entry)
+}
+
+/// Opens a web page in the user's browser. Only plain `https` addresses are accepted, so the
+/// webview cannot use this to start programs or open local files.
+#[tauri::command]
+fn open_external(url: String) -> CmdResult<()> {
+    let plain = url.starts_with("https://")
+        && url.len() < 2048
+        && url.chars().all(|c| c.is_ascii_graphic() && !matches!(c, '"' | '\'' | '`' | '\\' | '^'));
+    if !plain {
+        return Err(format!("refusing to open `{url}`"));
+    }
+    // The address is passed as one argument to the URL handler; no shell is involved.
+    #[cfg(windows)]
+    let mut command = {
+        let mut command = std::process::Command::new("rundll32.exe");
+        command.args(["url.dll,FileProtocolHandler", &url]);
+        command
+    };
+    #[cfg(not(windows))]
+    let mut command = {
+        let mut command = std::process::Command::new("xdg-open");
+        command.arg(&url);
+        command
+    };
+    command.spawn().map(drop).map_err(|e| e.to_string())
+}
+
 /// Starts the daemon if it is not running. Returns `true` when it had to be started.
 #[tauri::command]
 async fn ensure_daemon(daemon: State<'_, Shared>) -> CmdResult<bool> {
@@ -188,6 +287,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| focus_main(app)))
         .plugin(tauri_plugin_dialog::init())
         .manage(Shared::default())
+        .manage(Arc::new(online::Http::default()))
         // The window starts hidden and is shown once the page has loaded, avoiding a flash
         // of an empty, wrongly themed window.
         .on_page_load(|webview, payload| {
@@ -208,6 +308,9 @@ pub fn run() {
             set_config,
             update_settings,
             set_fit,
+            online_search,
+            online_add,
+            open_external,
             ensure_daemon,
         ])
         .run(tauri::generate_context!())
