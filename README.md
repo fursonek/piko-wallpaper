@@ -98,10 +98,15 @@ touches the network.
 
 Also: frame-rate limits, start with Windows, light and dark themes, English and Polish.
 
-### 18 wallpapers in the box
+### 24 wallpapers in the box
 
 All of them are shaders, a few kilobytes each, and all of them are in
-[`examples/wallpapers`](examples/wallpapers) for you to read and change.
+[`examples/wallpapers`](examples/wallpapers) for you to read and change. Each has a speed
+setting, some have colours to pick.
+
+Six of them play along with the mouse. Pond ripples where you click the desktop, Comet
+drags a tail of light behind the cursor, Needles all point at it, Lantern lights a night
+forest from wherever it is, Dots swell under it, and Fireworks goes off when you click.
 
 <img src="docs/images/wallpapers.webp" alt="The bundled wallpapers">
 
@@ -137,7 +142,7 @@ And where Wallpaper Engine is ahead:
 
 | | Piko Wallpaper | Wallpaper Engine |
 |---|---|---|
-| Wallpapers to pick from | 18 bundled, plus a few online sources | The Steam Workshop |
+| Wallpapers to pick from | 24 bundled, plus a few online sources | The Steam Workshop |
 | Scene wallpapers and an editor | Not yet | Yes |
 | Web wallpapers | Planned | Yes |
 | Audio-reactive wallpapers | Planned | Yes |
@@ -233,7 +238,8 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
 ```
 
 Drop it on the app window or run `piko set my-shader.wgsl`. You get `piko.resolution`,
-`piko.time`, `piko.delta`, `piko.frame` and `piko.mouse`; the details are in the
+`piko.time`, `piko.delta`, `piko.frame` and `piko.mouse`, plus `piko.clicks` and `piko.trail`
+for effects that react to clicks and to where the cursor has been; the details are in the
 [format spec](spec/wallpaper-format.md). The bundled wallpapers in
 [`examples/wallpapers`](examples/wallpapers) are a good starting point if you'd rather tweak
 something than start from scratch.

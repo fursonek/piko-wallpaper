@@ -13,6 +13,11 @@ format and the IPC protocol.
   of choices in its manifest and read them as `piko_props`. The app shows them in the details
   panel, `piko prop` reads and changes them from the command line, and a change reaches the
   wallpaper on the desktop without restarting it.
+- Shaders can react to clicks and to the path of the cursor: `piko.clicks` holds the last
+  eight clicks on the desktop, `piko.trail` where the cursor has been for the last second,
+  and `piko.mouse_down` whether the button is held.
+- Six interactive wallpapers built on that: Pond, Comet, Needles, Lantern, Dots and
+  Fireworks. That makes 24 bundled wallpapers.
 - Every bundled wallpaper has a speed setting. Outrun, Cipher and Fireflies also let you
   pick their colours.
 
