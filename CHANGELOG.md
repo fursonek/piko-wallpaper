@@ -5,7 +5,7 @@ All notable changes to Piko Wallpaper are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Until 1.0, minor versions may break the wallpaper
 format and the IPC protocol.
 
-## [0.1.0] - unreleased
+## [0.1.0] - 2026-12-07
 
 The first version. Windows 10 and 11.
 
