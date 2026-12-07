@@ -135,6 +135,19 @@ fn handle(state: &mut State, request: Request) -> Response {
                 Err(err) => Response::error(format!("{err:#}")),
             }
         }
+        Request::SetProperty { wallpaper, name, value } => match state.library.get(&wallpaper) {
+            Some(entry) => {
+                match state.config.set_property(&entry.manifest, &name, value.as_ref()) {
+                    Ok(()) => Response::Ok,
+                    Err(err) => Response::error(err),
+                }
+            }
+            None => Response::error(format!("unknown wallpaper `{wallpaper}`")),
+        },
+        Request::ResetProperties { wallpaper } => {
+            state.config.properties.remove(&wallpaper);
+            Response::Ok
+        }
         Request::Pause => {
             state.paused = true;
             Response::Ok

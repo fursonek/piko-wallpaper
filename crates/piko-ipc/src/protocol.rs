@@ -65,6 +65,18 @@ pub enum Request {
     SetClock {
         clock: Clock,
     },
+    /// Set one property of a wallpaper, or put it back to its default when `value` is
+    /// `None`. The wallpaper picks the change up right away wherever it is shown.
+    SetProperty {
+        wallpaper: String,
+        name: String,
+        #[serde(default)]
+        value: Option<toml::Value>,
+    },
+    /// Put every property of a wallpaper back to its default.
+    ResetProperties {
+        wallpaper: String,
+    },
     /// Stop the daemon.
     Shutdown,
 }
@@ -138,6 +150,17 @@ mod tests {
                 .unwrap();
         assert_eq!(json, r#"{"method":"set_wallpaper","params":{"wallpaper":"a","monitor":null}}"#);
         assert_eq!(serde_json::to_string(&Request::Status).unwrap(), r#"{"method":"status"}"#);
+        let set = Request::SetProperty {
+            wallpaper: "a".into(),
+            name: "speed".into(),
+            value: Some(toml::Value::Float(1.5)),
+        };
+        let json = serde_json::to_string(&set).unwrap();
+        assert_eq!(
+            json,
+            r#"{"method":"set_property","params":{"wallpaper":"a","name":"speed","value":1.5}}"#
+        );
+        assert_eq!(serde_json::from_str::<Request>(&json).unwrap(), set);
         assert_eq!(serde_json::to_string(&Response::Ok).unwrap(), r#"{"result":"ok"}"#);
         assert_eq!(
             serde_json::to_string(&Response::error("x")).unwrap(),

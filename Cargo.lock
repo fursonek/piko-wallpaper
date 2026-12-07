@@ -1419,6 +1419,7 @@ dependencies = [
  "piko-core",
  "serde",
  "serde_json",
+ "toml",
  "tracing",
 ]
 

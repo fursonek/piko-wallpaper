@@ -12,6 +12,7 @@ piko-core.workspace = true
 anyhow.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toml.workspace = true
 interprocess.workspace = true
 tracing.workspace = true
 

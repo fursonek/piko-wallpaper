@@ -471,6 +471,7 @@ impl Engine {
                         monitor.wallpaper = None;
                     }
                 }
+                self.config.properties.remove(&wallpaper);
                 self.save_and_apply()?;
                 self.library.remove(&wallpaper)?;
                 Response::Ok
@@ -506,6 +507,18 @@ impl Engine {
             Request::SetClock { clock } => {
                 self.config.clock = clock.sanitized();
                 self.save_and_apply()?;
+                Response::Ok
+            }
+            Request::SetProperty { wallpaper, name, value } => {
+                let entry = self.wallpaper(&wallpaper)?;
+                self.config.set_property(&entry.manifest, &name, value.as_ref())?;
+                self.save_properties(&entry)?;
+                Response::Ok
+            }
+            Request::ResetProperties { wallpaper } => {
+                let entry = self.wallpaper(&wallpaper)?;
+                self.config.properties.remove(entry.id());
+                self.save_properties(&entry)?;
                 Response::Ok
             }
             Request::Shutdown => {
@@ -547,6 +560,43 @@ impl Engine {
                 self.preview_failures.insert(entry.id().to_owned());
             }
         }
+    }
+
+    fn wallpaper(&self, id: &str) -> anyhow::Result<WallpaperEntry> {
+        self.library.get(id).with_context(|| format!("unknown wallpaper `{id}`"))
+    }
+
+    /// Saves changed property values and hands them to the wallpaper where it is shown.
+    fn save_properties(&mut self, entry: &WallpaperEntry) -> anyhow::Result<()> {
+        self.config.save(&paths::config_file()).context("cannot save config")?;
+        if entry.manifest.kind != WallpaperKind::Shader {
+            return Ok(());
+        }
+        let params =
+            piko_render::shader_params(&entry.manifest, self.config.properties.get(entry.id()));
+        for index in 0..self.slots.len() {
+            let Some(active) = &mut self.slots[index].active else { continue };
+            if active.wallpaper != entry.id() {
+                continue;
+            }
+            let updated = match &mut active.content {
+                Content::Render(surface) => surface.set_shader_params(&params),
+                Content::Video { .. } => false,
+            };
+            if updated {
+                // Draw again even while paused, so the change shows.
+                active.static_frames_left = STATIC_FRAMES;
+                active.next_due = Instant::now();
+            } else {
+                // The manifest on disk declares other properties than the running shader
+                // was built with; start it again.
+                let fit = active.fit;
+                if let Err(err) = self.load(index, entry, fit) {
+                    tracing::warn!("cannot reload `{}`: {err:#}", entry.id());
+                }
+            }
+        }
+        Ok(())
     }
 
     fn set_wallpaper(&mut self, wallpaper: &str, monitor: Option<&str>) -> anyhow::Result<()> {

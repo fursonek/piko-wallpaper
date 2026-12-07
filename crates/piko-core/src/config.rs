@@ -5,6 +5,8 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
+use crate::Manifest;
+
 /// What the engine does with a wallpaper when a rule matches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "lowercase")]
@@ -344,6 +346,38 @@ impl Config {
         Ok(())
     }
 
+    /// Stores the value a user chose for a property of a wallpaper, or forgets it when
+    /// `value` is `None` so the property is back at its default. Fails when the wallpaper has
+    /// no such property or the value does not fit its declaration.
+    pub fn set_property(
+        &mut self,
+        manifest: &Manifest,
+        name: &str,
+        value: Option<&toml::Value>,
+    ) -> anyhow::Result<()> {
+        let id = manifest.id.as_str();
+        let Some(property) = manifest.properties.get(name) else {
+            anyhow::bail!("wallpaper `{id}` has no property `{name}`");
+        };
+        match value {
+            Some(value) => {
+                let Some(value) = property.accept(value) else {
+                    anyhow::bail!("`{value}` is not a valid value for `{name}`");
+                };
+                self.properties.entry(id.to_owned()).or_default().insert(name.to_owned(), value);
+            }
+            None => {
+                if let Some(values) = self.properties.get_mut(id) {
+                    values.remove(name);
+                    if values.is_empty() {
+                        self.properties.remove(id);
+                    }
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// Effective settings for a monitor: its own entry, else the `"*"` entry, else defaults.
     pub fn monitor(&self, id: &str) -> MonitorConfig {
         self.monitors
@@ -417,6 +451,38 @@ tint = "#88aaff"
         assert_eq!(config.properties["piko.rain"]["speed"], toml::Value::Float(1.5));
         let saved = toml::to_string_pretty(&config).unwrap();
         assert_eq!(toml::from_str::<Config>(&saved).unwrap(), config);
+    }
+
+    #[test]
+    fn set_property_checks_the_value() {
+        let manifest: Manifest = toml::from_str(
+            r#"
+spec = 1
+id = "test.rain"
+name = "Rain"
+type = "shader"
+entry = "main.wgsl"
+
+[properties.speed]
+type = "slider"
+label = "Speed"
+min = 0.0
+max = 2.0
+default = 1.0
+"#,
+        )
+        .unwrap();
+        let mut config = Config::default();
+
+        config.set_property(&manifest, "speed", Some(&toml::Value::Integer(2))).unwrap();
+        assert_eq!(config.properties["test.rain"]["speed"].as_float(), Some(2.0));
+        assert!(config.set_property(&manifest, "speed", Some(&"fast".into())).is_err());
+        assert!(config.set_property(&manifest, "colour", Some(&toml::Value::Float(1.0))).is_err());
+        assert_eq!(config.properties["test.rain"].len(), 1);
+
+        // Forgetting the last value leaves no empty table behind.
+        config.set_property(&manifest, "speed", None).unwrap();
+        assert!(config.properties.is_empty());
     }
 
     #[test]
