@@ -4,7 +4,7 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
     let res = piko.resolution;
     let aspect = res.x / res.y;
     let uv = (frag_coord * 2.0 - res) / res.y;
-    let t = piko.time * 0.09;
+    let t = piko.time * piko_props.speed * 0.09;
 
     var colors = array<vec3f, 6>(
         vec3f(0.98, 0.42, 0.52),

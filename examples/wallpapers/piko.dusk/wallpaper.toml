@@ -1,10 +1,18 @@
 spec = 1
 id = "piko.dusk"
 name = "Dusk"
-version = "1.0.0"
+version = "1.1.0"
 author = "Piko Wallpaper"
 license = "MIT OR Apache-2.0"
 description = "Layered mountain silhouettes drifting under an evening sky."
 type = "shader"
 entry = "main.wgsl"
 tags = ["nature", "landscape", "calm"]
+
+[properties.speed]
+type = "slider"
+label = "Speed"
+min = 0.0
+max = 3.0
+default = 1.0
+step = 0.1

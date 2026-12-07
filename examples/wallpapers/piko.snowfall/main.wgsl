@@ -5,7 +5,7 @@ fn hash21(p: vec2f) -> f32 {
 }
 
 fn snow_layer(uv: vec2f, scale: f32, speed: f32, seed: f32) -> f32 {
-    let t = piko.time;
+    let t = piko.time * piko_props.speed;
     var p = uv * scale;
     p.y -= t * speed;
     p.x += sin(t * 0.3 + seed) * 0.4 + p.y * 0.15;

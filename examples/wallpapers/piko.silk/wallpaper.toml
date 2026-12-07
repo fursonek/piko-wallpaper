@@ -1,10 +1,18 @@
 spec = 1
 id = "piko.silk"
 name = "Silk"
-version = "1.0.0"
+version = "1.1.0"
 author = "Piko Wallpaper"
 license = "MIT OR Apache-2.0"
 description = "A mesh gradient whose colours drift around each other without settling."
 type = "shader"
 entry = "main.wgsl"
 tags = ["abstract", "gradient", "colorful"]
+
+[properties.speed]
+type = "slider"
+label = "Speed"
+min = 0.0
+max = 3.0
+default = 1.0
+step = 0.1

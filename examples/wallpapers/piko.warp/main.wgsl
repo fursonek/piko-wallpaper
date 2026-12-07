@@ -7,7 +7,7 @@ fn hash21(p: vec2f) -> f32 {
 fn piko_main(frag_coord: vec2f) -> vec4f {
     let res = piko.resolution;
     let uv = (frag_coord * 2.0 - res) / res.y;
-    let t = piko.time * 0.06;
+    let t = piko.time * piko_props.speed * 0.06;
 
     var color = mix(vec3f(0.01, 0.01, 0.04), vec3f(0.04, 0.02, 0.10), length(uv) * 0.6);
 

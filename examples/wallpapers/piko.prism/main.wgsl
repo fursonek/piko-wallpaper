@@ -8,7 +8,7 @@ fn hash22(p: vec2f) -> vec2f {
 fn piko_main(frag_coord: vec2f) -> vec4f {
     let res = piko.resolution;
     let uv = frag_coord / res.y * 4.5;
-    let t = piko.time * 0.25;
+    let t = piko.time * piko_props.speed * 0.25;
     let cell = floor(uv);
     let local = fract(uv);
 
@@ -35,7 +35,7 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
     let rnd = hash22(nearest_id);
     // Jewel tones, with each cell shaded from its centre outward like a cut facet.
     // Stay within one family of colours (teal through violet) so it reads as one material.
-    let hue = 3.3 + rnd.x * 1.9 + 0.25 * sin(piko.time * 0.05 + rnd.y * 6.2831);
+    let hue = 3.3 + rnd.x * 1.9 + 0.25 * sin(piko.time * piko_props.speed * 0.05 + rnd.y * 6.2831);
     var color = 0.5 + 0.5 * cos(hue + vec3f(0.0, 2.1, 4.2));
     color = mix(vec3f(0.04, 0.05, 0.14), color, 0.22 + rnd.y * 0.42);
     color *= 0.75 + 0.5 * (1.0 - nearest);

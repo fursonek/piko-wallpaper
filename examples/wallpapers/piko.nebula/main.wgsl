@@ -30,7 +30,7 @@ fn fbm(p: vec2f) -> f32 {
 fn piko_main(frag_coord: vec2f) -> vec4f {
     let res = piko.resolution;
     let uv = (frag_coord * 2.0 - res) / res.y;
-    let t = piko.time * 0.025;
+    let t = piko.time * piko_props.speed * 0.025;
 
     // Warp the noise by itself twice; each pass folds the clouds into finer filaments.
     let q = vec2f(fbm(uv * 1.1 + vec2f(0.0, t)), fbm(uv * 1.1 + vec2f(5.2, 1.3 - t)));
@@ -48,7 +48,7 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
     // Stars show through where the gas is thin.
     let cell = floor(frag_coord / 2.5);
     let star = step(0.9972, hash21(cell));
-    let twinkle = 0.55 + 0.45 * sin(piko.time * 1.7 + hash21(cell + 3.0) * 6.2831);
+    let twinkle = 0.55 + 0.45 * sin(piko.time * piko_props.speed * 1.7 + hash21(cell + 3.0) * 6.2831);
     color += vec3f(0.9, 0.95, 1.0) * star * twinkle * (1.0 - clamp(f * 1.6, 0.0, 1.0));
 
     let d = frag_coord / res - 0.5;

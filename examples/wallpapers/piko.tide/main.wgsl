@@ -4,7 +4,7 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
     let res = piko.resolution;
     let uv = vec2f(frag_coord.x / res.x, 1.0 - frag_coord.y / res.y);
     let x = uv.x * res.x / res.y;
-    let t = piko.time;
+    let t = piko.time * piko_props.speed;
 
     // Sky: deep teal overhead, peach at the horizon.
     var color = mix(vec3f(0.99, 0.66, 0.46), vec3f(0.12, 0.22, 0.42), smoothstep(0.42, 1.0, uv.y));

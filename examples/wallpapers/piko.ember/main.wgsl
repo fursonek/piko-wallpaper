@@ -16,7 +16,7 @@ fn vnoise(p: vec2f) -> f32 {
 }
 
 fn sparks(uv: vec2f, scale: f32, speed: f32, seed: f32) -> f32 {
-    let t = piko.time;
+    let t = piko.time * piko_props.speed;
     var p = uv * scale;
     p.y -= t * speed;
     // Rising air makes them weave as they climb.
@@ -35,7 +35,7 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
     let height = uv.y;
 
     // Firelight from below, with smoke thinning it out higher up.
-    let smoke = vnoise(vec2f(uv.x * 2.0, uv.y * 1.5 - piko.time * 0.06));
+    let smoke = vnoise(vec2f(uv.x * 2.0, uv.y * 1.5 - piko.time * piko_props.speed * 0.06));
     var color = mix(vec3f(0.42, 0.11, 0.03), vec3f(0.03, 0.02, 0.04), smoothstep(0.0, 0.75, height + smoke * 0.25));
     color += vec3f(1.0, 0.42, 0.10) * exp(-height * 6.0) * 0.45;
 

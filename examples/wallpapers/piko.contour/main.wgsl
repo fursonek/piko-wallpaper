@@ -30,7 +30,7 @@ fn terrain(p: vec2f, t: f32) -> f32 {
 fn piko_main(frag_coord: vec2f) -> vec4f {
     let res = piko.resolution;
     let uv = frag_coord / res.y;
-    let height = terrain(uv * 2.2, piko.time * 0.018);
+    let height = terrain(uv * 2.2, piko.time * piko_props.speed * 0.018);
 
     // Contour lines every 1/14 of the height range; every fifth one is an index line.
     let levels = height * 14.0;

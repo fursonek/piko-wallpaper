@@ -31,7 +31,7 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
     let uv = frag_coord / piko.resolution;
     let aspect = piko.resolution.x / piko.resolution.y;
     let p = vec2f(uv.x * aspect, uv.y);
-    let t = piko.time * 0.06;
+    let t = piko.time * piko_props.speed * 0.06;
 
     // Night sky gradient.
     var color = mix(vec3f(0.02, 0.03, 0.08), vec3f(0.01, 0.01, 0.03), uv.y);
@@ -50,7 +50,7 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
     // Sparse twinkling stars.
     let cell = floor(frag_coord / 3.0);
     let star = step(0.9985, hash(cell));
-    let twinkle = 0.6 + 0.4 * sin(piko.time * 2.0 + hash(cell + 7.0) * 6.2831);
+    let twinkle = 0.6 + 0.4 * sin(piko.time * piko_props.speed * 2.0 + hash(cell + 7.0) * 6.2831);
     color += vec3f(star * twinkle * 0.8) * (1.0 - uv.y * 0.6);
 
     // Soft vignette and a gentle tone curve.

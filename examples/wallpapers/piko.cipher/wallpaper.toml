@@ -1,10 +1,23 @@
 spec = 1
 id = "piko.cipher"
 name = "Cipher"
-version = "1.0.0"
+version = "1.1.0"
 author = "Piko Wallpaper"
 license = "MIT OR Apache-2.0"
 description = "Columns of shifting glyphs raining down the screen."
 type = "shader"
 entry = "main.wgsl"
 tags = ["tech", "green", "dark"]
+
+[properties.color]
+type = "color"
+label = "Colour"
+default = "#1ad98c"
+
+[properties.speed]
+type = "slider"
+label = "Speed"
+min = 0.0
+max = 3.0
+default = 1.0
+step = 0.1

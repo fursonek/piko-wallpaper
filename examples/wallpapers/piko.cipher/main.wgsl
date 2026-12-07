@@ -15,7 +15,7 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
     let cell = floor(grid);
     let local = fract(grid);
     let rows = res.y / cell_size;
-    let t = piko.time;
+    let t = piko.time * piko_props.speed;
 
     // Each column has a head that falls and wraps, leaving a fading trail above it.
     let rnd = hash11(cell.x);
@@ -35,10 +35,10 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
     let glyph = lit * shape;
 
     var color = vec3f(0.0, 0.02, 0.02);
-    color += vec3f(0.10, 0.85, 0.55) * glyph * trail;
+    color += piko_props.color * glyph * trail;
     color += vec3f(0.75, 1.0, 0.90) * glyph * is_head;
     // The glow of each trail spills slightly beyond its glyphs.
-    color += vec3f(0.0, 0.25, 0.16) * trail * 0.25;
+    color += piko_props.color * 0.3 * trail * 0.25;
 
     let d = frag_coord / res - 0.5;
     color *= 1.0 - dot(d, d) * 0.9;

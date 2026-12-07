@@ -1,10 +1,18 @@
 spec = 1
 id = "piko.rain"
 name = "Rain"
-version = "1.0.0"
+version = "1.1.0"
 author = "Piko Wallpaper"
 license = "MIT OR Apache-2.0"
 description = "Three depths of falling rain over blurred city lights."
 type = "shader"
 entry = "main.wgsl"
 tags = ["weather", "city", "night"]
+
+[properties.speed]
+type = "slider"
+label = "Speed"
+min = 0.0
+max = 3.0
+default = 1.0
+step = 0.1

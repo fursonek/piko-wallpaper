@@ -9,7 +9,7 @@ fn hash11(x: f32) -> f32 {
 }
 
 fn fireflies(uv: vec2f, scale: f32, seed: f32) -> f32 {
-    let t = piko.time;
+    let t = piko.time * piko_props.speed;
     let p = uv * scale + vec2f(seed, seed * 0.37);
     let cell = floor(p);
     let rnd = hash21(cell + seed);
@@ -47,7 +47,7 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
     }
 
     let glow = fireflies(uv, 3.5, 3.0) * 0.9 + fireflies(uv, 6.0, 17.0) * 0.9 + fireflies(uv, 10.0, 41.0) * 0.6;
-    color += vec3f(1.0, 0.86, 0.35) * glow;
+    color += piko_props.glow * glow;
 
     let d = screen - 0.5;
     color *= 1.0 - dot(d, d) * 0.8;

@@ -27,10 +27,10 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
     let res = piko.resolution;
     let uv = vec2f(frag_coord.x / res.x, 1.0 - frag_coord.y / res.y);
     let x = uv.x * res.x / res.y;
-    let t = piko.time * 0.02;
+    let t = piko.time * piko_props.speed * 0.02;
 
     // Sky: warm horizon fading into a deep blue, breathing very slowly.
-    let warmth = 0.5 + 0.5 * sin(piko.time * 0.03);
+    let warmth = 0.5 + 0.5 * sin(piko.time * piko_props.speed * 0.03);
     let horizon = mix(vec3f(0.98, 0.52, 0.32), vec3f(0.95, 0.38, 0.48), warmth);
     let zenith = vec3f(0.10, 0.12, 0.30);
     var color = mix(horizon, zenith, pow(uv.y, 0.75));

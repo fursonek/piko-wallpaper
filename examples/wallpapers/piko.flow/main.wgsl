@@ -11,7 +11,7 @@ fn palette(t: f32) -> vec3f {
 fn piko_main(frag_coord: vec2f) -> vec4f {
     let res = piko.resolution;
     var p = (frag_coord * 2.0 - res) / res.y;
-    let t = piko.time * 0.12;
+    let t = piko.time * piko_props.speed * 0.12;
 
     // The cursor gently bends the field around itself.
     if (piko.mouse.x >= 0.0) {

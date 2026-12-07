@@ -2,11 +2,11 @@
 
 fn wave(p: vec2f, source: vec2f, phase: f32) -> f32 {
     let d = distance(p, source);
-    return sin(d * 26.0 - piko.time * 2.2 + phase) / (1.0 + d * 5.0);
+    return sin(d * 26.0 - piko.time * piko_props.speed * 2.2 + phase) / (1.0 + d * 5.0);
 }
 
 fn surface(p: vec2f, aspect: f32) -> f32 {
-    let t = piko.time * 0.13;
+    let t = piko.time * piko_props.speed * 0.13;
     var h = wave(p, vec2f(sin(t * 1.3) * aspect * 0.6, cos(t * 1.1) * 0.55), 0.0);
     h += wave(p, vec2f(cos(t * 0.9 + 2.0) * aspect * 0.7, sin(t * 1.4 + 1.0) * 0.6), 2.1);
     h += wave(p, vec2f(sin(t * 0.7 + 4.0) * aspect * 0.5, sin(t * 0.8 + 3.0) * 0.7), 4.2);

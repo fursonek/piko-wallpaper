@@ -30,7 +30,7 @@ fn fbm(p: vec2f) -> f32 {
 fn piko_main(frag_coord: vec2f) -> vec4f {
     let res = piko.resolution;
     let uv = vec2f(frag_coord.x / res.y, 1.0 - frag_coord.y / res.y);
-    let t = piko.time * 0.012;
+    let t = piko.time * piko_props.speed * 0.012;
 
     var color = mix(vec3f(0.62, 0.80, 0.96), vec3f(0.16, 0.42, 0.82), pow(uv.y, 0.8));
 

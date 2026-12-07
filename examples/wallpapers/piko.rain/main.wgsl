@@ -14,7 +14,7 @@ fn rain_layer(uv: vec2f, columns: f32, speed: f32, length_scale: f32, seed: f32)
     let column = floor(tilted.x * columns);
     let rnd = hash11(column + seed);
     let x = fract(tilted.x * columns) - 0.5;
-    let y = fract(tilted.y * length_scale + piko.time * speed * (0.7 + rnd * 0.6) + rnd * 17.0);
+    let y = fract(tilted.y * length_scale + piko.time * piko_props.speed * speed * (0.7 + rnd * 0.6) + rnd * 17.0);
     let across = smoothstep(0.14, 0.0, abs(x + (rnd - 0.5) * 0.5));
     let along = smoothstep(0.0, 0.25, y) * smoothstep(1.0, 0.25, y) * y;
     return across * along * step(0.35, rnd);
@@ -39,7 +39,7 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
         let radius = 0.10 + rnd * 0.16;
         let disc = smoothstep(radius, radius * 0.72, d) * step(0.55, rnd);
         let warm = mix(vec3f(1.0, 0.62, 0.25), vec3f(0.35, 0.75, 1.0), step(0.8, rnd));
-        let pulse = 0.6 + 0.4 * sin(piko.time * (0.3 + rnd) + rnd * 40.0);
+        let pulse = 0.6 + 0.4 * sin(piko.time * piko_props.speed * (0.3 + rnd) + rnd * 40.0);
         color += warm * disc * pulse * (0.22 + 0.16 * f32(layer)) * smoothstep(0.10, 0.70, screen.y);
     }
 

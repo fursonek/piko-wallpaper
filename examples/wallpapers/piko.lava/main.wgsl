@@ -4,7 +4,7 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
     let res = piko.resolution;
     let uv = (frag_coord * 2.0 - res) / res.y;
     let aspect = res.x / res.y;
-    let t = piko.time * 0.22;
+    let t = piko.time * piko_props.speed * 0.22;
 
     // Sum the influence of seven blobs; where the sum passes 1 they fuse.
     var field = 0.0;
