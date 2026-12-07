@@ -9,6 +9,10 @@ format and the IPC protocol.
 
 ### Added
 
+- Wallpapers that react to sound. A shader that asks for the `audio` permission gets the
+  loudness of what the computer is playing, overall and in 64 frequency bands. The engine
+  listens to the sound output only while such a wallpaper is on screen, and never to a
+  microphone. Two new wallpapers use it: Spectrum and Pulse.
 - Updates from inside the app. Settings shows when a newer version is out and installs it
   with one click; the download is only run if its signature matches the key built into the
   app. The check at startup can be switched off. Versions up to 0.2.0 do not have this and

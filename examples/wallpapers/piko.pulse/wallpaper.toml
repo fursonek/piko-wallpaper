@@ -1,0 +1,37 @@
+spec = 1
+id = "piko.pulse"
+name = "Pulse"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "A ring that beats with the bass and bristles with the rest of the music."
+type = "shader"
+entry = "main.wgsl"
+tags = ["audio", "music", "abstract"]
+permissions = ["audio"]
+
+[properties.first]
+type = "color"
+label = "First colour"
+default = "#35d6c8"
+
+[properties.second]
+type = "color"
+label = "Second colour"
+default = "#8a5cff"
+
+[properties.sensitivity]
+type = "slider"
+label = "Sensitivity"
+min = 0.4
+max = 2.0
+default = 1.0
+step = 0.05
+
+[properties.size]
+type = "slider"
+label = "Size"
+min = 0.5
+max = 1.5
+default = 1.0
+step = 0.05

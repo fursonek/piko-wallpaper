@@ -98,7 +98,7 @@ touches the network.
 
 Also: frame-rate limits, start with Windows, light and dark themes, English and Polish.
 
-### 24 wallpapers in the box
+### 26 wallpapers in the box
 
 All of them are shaders, a few kilobytes each, and all of them are in
 [`examples/wallpapers`](examples/wallpapers) for you to read and change. Each has a speed
@@ -107,6 +107,10 @@ setting, some have colours to pick.
 Six of them play along with the mouse. Pond ripples where you click the desktop, Comet
 drags a tail of light behind the cursor, Needles all point at it, Lantern lights a night
 forest from wherever it is, Dots swell under it, and Fireworks goes off when you click.
+
+Two move to whatever your computer is playing: Spectrum is a row of bars, Pulse a ring that
+beats with the bass. The engine listens to the sound output only while one of them is on
+screen, and never to a microphone.
 
 <img src="docs/images/wallpapers.webp" alt="The bundled wallpapers">
 
@@ -142,10 +146,10 @@ And where Wallpaper Engine is ahead:
 
 | | Piko Wallpaper | Wallpaper Engine |
 |---|---|---|
-| Wallpapers to pick from | 24 bundled, plus a few online sources | The Steam Workshop |
+| Wallpapers to pick from | 26 bundled, plus a few online sources | The Steam Workshop |
 | Scene wallpapers and an editor | Not yet | Yes |
 | Web wallpapers | Planned | Yes |
-| Audio-reactive wallpapers | Planned | Yes |
+| Audio-reactive wallpapers | Yes, for shaders | Yes |
 | Playlists | Yes | Yes |
 | Platforms | Windows now, Linux and macOS later | Windows, with an Android companion |
 
@@ -301,7 +305,7 @@ and the engine treats them as untrusted. [SECURITY.md](SECURITY.md) has the deta
 Next (0.2 to 0.3):
 
 - [x] Wallpaper properties in the app (sliders, colours)
-- [ ] Audio reactivity
+- [x] Audio reactivity
 - [ ] Web wallpapers in a sandbox
 - [x] Playlists and schedules
 - [ ] `.piko` packages and an online gallery
@@ -355,6 +359,7 @@ drawn once and then sits idle, and video skips the 3D pipeline entirely.
 | `crates/piko-render` | wgpu renderer for shader and image wallpapers |
 | `crates/piko-video` | Hardware-accelerated video playback |
 | `crates/piko-clock` | The clock drawn over the wallpaper |
+| `crates/piko-audio` | The spectrum of the sound output, for wallpapers that react to music |
 | `crates/piko-rules` | When wallpapers run, slow down or pause |
 | `crates/piko-daemon` | The engine (`piko-daemon.exe`) |
 | `crates/piko-cli` | The command line (`piko.exe`) |
