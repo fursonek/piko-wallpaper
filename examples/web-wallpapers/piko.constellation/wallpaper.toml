@@ -1,0 +1,42 @@
+spec = 1
+id = "piko.constellation"
+name = "Constellation"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "Drifting points that link up when they pass each other. A web wallpaper: one HTML file and a canvas."
+type = "web"
+entry = "index.html"
+tags = ["web", "minimal", "abstract", "audio"]
+permissions = ["audio"]
+
+[properties.count]
+type = "slider"
+label = "Points"
+min = 20.0
+max = 220.0
+default = 110.0
+step = 5.0
+
+[properties.color]
+type = "color"
+label = "Colour"
+default = "#8fb4ff"
+
+[properties.background]
+type = "color"
+label = "Background"
+default = "#0b0d17"
+
+[properties.speed]
+type = "slider"
+label = "Speed"
+min = 0.0
+max = 3.0
+default = 1.0
+step = 0.1
+
+[properties.links]
+type = "bool"
+label = "Draw the links"
+default = true

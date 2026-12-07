@@ -114,6 +114,12 @@ screen, and never to a microphone.
 
 <img src="docs/images/wallpapers.webp" alt="The bundled wallpapers">
 
+A wallpaper can also be a web page: a folder with an `index.html` and a small manifest.
+[`examples/web-wallpapers`](examples/web-wallpapers) has one to start from. A page costs
+far more memory than a shader, because it brings a browser engine with it, so none is
+bundled. It runs boxed in: it reads its own folder and nothing else, and stays off the
+network unless its manifest asks for it.
+
 ### A closer look
 
 <table>
@@ -148,7 +154,7 @@ And where Wallpaper Engine is ahead:
 |---|---|---|
 | Wallpapers to pick from | 26 bundled, plus a few online sources | The Steam Workshop |
 | Scene wallpapers and an editor | Not yet | Yes |
-| Web wallpapers | Planned | Yes |
+| Web wallpapers | Yes, sandboxed | Yes |
 | Audio-reactive wallpapers | Yes, for shaders | Yes |
 | Playlists | Yes | Yes |
 | Platforms | Windows now, Linux and macOS later | Windows, with an Android companion |
@@ -306,7 +312,7 @@ Next (0.2 to 0.3):
 
 - [x] Wallpaper properties in the app (sliders, colours)
 - [x] Audio reactivity
-- [ ] Web wallpapers in a sandbox
+- [x] Web wallpapers in a sandbox
 - [x] Playlists and schedules
 - [ ] `.piko` packages and an online gallery
 - [x] Automatic updates
@@ -359,6 +365,7 @@ drawn once and then sits idle, and video skips the 3D pipeline entirely.
 | `crates/piko-render` | wgpu renderer for shader and image wallpapers |
 | `crates/piko-video` | Hardware-accelerated video playback |
 | `crates/piko-clock` | The clock drawn over the wallpaper |
+| `crates/piko-web` | Web wallpapers: a sandboxed webview in the wallpaper window |
 | `crates/piko-audio` | The spectrum of the sound output, for wallpapers that react to music |
 | `crates/piko-rules` | When wallpapers run, slow down or pause |
 | `crates/piko-daemon` | The engine (`piko-daemon.exe`) |

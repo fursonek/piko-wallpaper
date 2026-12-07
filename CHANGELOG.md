@@ -9,6 +9,12 @@ format and the IPC protocol.
 
 ### Added
 
+- Web wallpapers. A wallpaper of type `web` is an HTML page shown in WebView2. It is served
+  from its own folder through `piko://`, cannot reach the network without the `network`
+  permission, and cannot navigate away, open windows or download. Pages get `window.piko`
+  with the wallpaper's properties, the pause state and, with the `audio` permission, the
+  sound spectrum; pages written for Wallpaper Engine's property and audio listeners work
+  as they are. Constellation in `examples/web-wallpapers` shows how.
 - Wallpapers that react to sound. A shader that asks for the `audio` permission gets the
   loudness of what the computer is playing, overall and in 64 frequency bands. The engine
   listens to the sound output only while such a wallpaper is on screen, and never to a

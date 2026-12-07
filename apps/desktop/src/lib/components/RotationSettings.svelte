@@ -23,7 +23,7 @@
     INTERVALS.includes(rotation.interval_minutes) ? INTERVALS : [...INTERVALS, rotation.interval_minutes].sort((a, b) => a - b),
   );
   /** Wallpapers the engine can show; the others cannot take part. */
-  const candidates = $derived(app.wallpapers.filter((w) => ['shader', 'image', 'video'].includes(w.manifest.type)));
+  const candidates = $derived(app.wallpapers.filter((w) => ['shader', 'image', 'video', 'web'].includes(w.manifest.type)));
   const chosen = $derived(new Set(rotation.wallpapers));
 
   function intervalLabel(minutes: number) {
