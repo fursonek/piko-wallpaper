@@ -1,0 +1,31 @@
+spec = 1
+id = "piko.needles"
+name = "Needles"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "A field of compass needles that all point at the cursor. A click sends a shockwave through them."
+type = "shader"
+entry = "main.wgsl"
+tags = ["interactive", "abstract", "minimal"]
+
+[properties.color]
+type = "color"
+label = "Colour"
+default = "#5ad1c8"
+
+[properties.density]
+type = "slider"
+label = "Density"
+min = 12.0
+max = 48.0
+default = 24.0
+step = 1.0
+
+[properties.speed]
+type = "slider"
+label = "Speed"
+min = 0.0
+max = 3.0
+default = 1.0
+step = 0.1
