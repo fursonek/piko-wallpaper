@@ -217,6 +217,8 @@ piko status                         # engine state and monitors (ids come from h
 piko list                           # installed wallpapers
 piko pause | resume | toggle
 piko clock on | off | toggle
+piko playlist on --every 20         # a new wallpaper every 20 minutes; --shuffle for random
+piko next                           # move on to the next wallpaper now
 piko prop piko.outrun               # the settings a wallpaper offers
 piko prop piko.outrun speed 1.5     # change one; --reset goes back to the default
 piko import a.png shaders/neon      # files or wallpaper folders

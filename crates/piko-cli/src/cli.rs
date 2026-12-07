@@ -92,6 +92,25 @@ pub enum Command {
         state: String,
     },
 
+    /// Switch to the next wallpaper of the playlist now.
+    Next,
+
+    /// Change the wallpaper by itself every so often. Which wallpapers take part is chosen
+    /// in the app; with none chosen, the whole library does.
+    Playlist {
+        #[arg(value_parser = ["on", "off", "toggle"])]
+        state: String,
+        /// Minutes each wallpaper stays, 1 to 1440.
+        #[arg(long, value_name = "MINUTES", value_parser = clap::value_parser!(u32).range(1..=1440))]
+        every: Option<u32>,
+        /// Pick the next wallpaper at random.
+        #[arg(long, overrides_with = "in_order")]
+        shuffle: bool,
+        /// Go through the playlist in order.
+        #[arg(long)]
+        in_order: bool,
+    },
+
     /// Show or change the settings a wallpaper offers, such as its speed or colours.
     #[command(visible_alias = "props")]
     Prop {

@@ -136,6 +136,24 @@ fn handle(state: &Mutex<State>, library: &Library, request: Request) -> Response
             state.config.clock = clock;
             Response::Ok
         }
+        Request::SetRotation { rotation } => {
+            state.config.rotation = rotation.sanitized();
+            Response::Ok
+        }
+        Request::NextWallpaper => {
+            let available: Vec<String> =
+                library.scan().iter().map(|entry| entry.id().to_owned()).collect();
+            let current = state.monitors.iter().find_map(|m| m.wallpaper.clone());
+            match state.config.rotation.next(current.as_deref(), &available, 0) {
+                Some(next) => {
+                    for m in &mut state.monitors {
+                        m.wallpaper = Some(next.clone());
+                    }
+                    Response::Ok
+                }
+                None => Response::error("there is no other wallpaper to switch to"),
+            }
+        }
         Request::Shutdown => {
             std::thread::spawn(|| {
                 std::thread::sleep(std::time::Duration::from_millis(100));

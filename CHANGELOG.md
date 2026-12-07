@@ -9,6 +9,10 @@ format and the IPC protocol.
 
 ### Added
 
+- Playlists and a schedule. The engine can move on to the next wallpaper every so many
+  minutes, in order or at random, or show a given wallpaper from a given time of day. It
+  waits while wallpapers are paused, so nothing is loaded behind a fullscreen game. The tray
+  menu has "Next wallpaper", and the command line has `piko next` and `piko playlist`.
 - Discover: LiveWallpapers4Free and DesktopHut as sources of looping video wallpapers. No
   account or key is needed.
 - Discover: Coverr as a source of stock videos, through its API and with the user's own free

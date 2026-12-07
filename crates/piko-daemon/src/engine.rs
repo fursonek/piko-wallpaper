@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
 use piko_core::config::ALL_MONITORS;
-use piko_core::{Config, FitMode, Library, WallpaperEntry, WallpaperKind, paths};
+use piko_core::{Config, FitMode, Library, RotationMode, WallpaperEntry, WallpaperKind, paths};
 use piko_ipc::{MonitorStatus, PROTOCOL_VERSION, PlaybackState, Request, Response, Status};
 use piko_platform::{MonitorInfo, Pump, WallpaperWindow};
 use piko_render::{FrameInput, Gpu, PointerHistory, WallpaperSurface};
@@ -72,6 +72,11 @@ pub struct Engine {
     clock: ClockOverlay,
     /// When the clock next changes; `None` while it is switched off.
     clock_due: Option<Instant>,
+    /// When the playlist moves on; `None` until the playlist is running.
+    rotation_due: Option<Instant>,
+    /// The schedule entry (time and wallpaper) that was last put on the desktop, so a
+    /// wallpaper the user picks by hand stays until the next entry begins.
+    schedule_applied: Option<(String, String)>,
 }
 
 /// Frame counters since the last tick, for debug logging.
@@ -108,6 +113,8 @@ impl Engine {
             preview_failures: HashSet::new(),
             clock: ClockOverlay::default(),
             clock_due: None,
+            rotation_due: None,
+            schedule_applied: None,
         };
         engine.rebuild_slots();
         Ok(engine)
@@ -131,6 +138,11 @@ impl Engine {
                     TrayAction::Quit => self.quit = true,
                     TrayAction::TogglePause => self.set_paused(!self.user_paused),
                     TrayAction::OpenApp => open_app(),
+                    TrayAction::NextWallpaper => {
+                        if let Err(err) = self.next_wallpaper() {
+                            tracing::warn!("cannot switch wallpaper: {err:#}");
+                        }
+                    }
                 }
             }
             if self.quit {
@@ -200,6 +212,7 @@ impl Engine {
             }
         }
         self.update_states();
+        self.rotate();
         // Also notices a taskbar that moved and overlay windows the shell destroyed.
         if self.config.clock.enabled {
             self.update_clock();
@@ -259,6 +272,98 @@ impl Engine {
             slot.state = state;
             slot.fps_cap = decision.map_or(0, |d| d.fps);
         }
+    }
+
+    /// Changes the wallpaper when the playlist or the schedule says it is time.
+    fn rotate(&mut self) {
+        let mode = self.config.rotation.mode;
+        if mode != RotationMode::Playlist {
+            self.rotation_due = None;
+        }
+        if mode != RotationMode::Schedule {
+            self.schedule_applied = None;
+        }
+        // Not while everything is paused: loading a wallpaper behind a fullscreen game costs
+        // the game frames. The change happens once the desktop is back.
+        let watching = self.slots.iter().any(|slot| {
+            slot.active.is_none()
+                || matches!(slot.state, PlaybackState::Running | PlaybackState::Throttled)
+        });
+        if !watching || self.slots.is_empty() {
+            return;
+        }
+        match mode {
+            RotationMode::Off => {}
+            RotationMode::Playlist => {
+                let now = Instant::now();
+                match self.rotation_due {
+                    None => self.rotation_due = Some(now + self.config.rotation.interval()),
+                    Some(due) if now >= due => {
+                        if let Err(err) = self.next_wallpaper() {
+                            tracing::debug!("playlist: {err:#}");
+                        }
+                    }
+                    Some(_) => {}
+                }
+            }
+            RotationMode::Schedule => {
+                let minutes = piko_platform::local_minutes();
+                let Some(entry) = self.config.rotation.scheduled(minutes).cloned() else { return };
+                let key = (entry.at, entry.wallpaper);
+                if self.schedule_applied.as_ref() == Some(&key) {
+                    return;
+                }
+                if self.shown().as_deref() != Some(key.1.as_str())
+                    && let Err(err) = self.set_wallpaper(&key.1, None)
+                {
+                    tracing::warn!("schedule: cannot show `{}`: {err:#}", key.1);
+                }
+                self.schedule_applied = Some(key);
+            }
+        }
+    }
+
+    /// The wallpaper on the first monitor that shows one.
+    fn shown(&self) -> Option<String> {
+        self.slots.iter().find_map(|slot| slot.active.as_ref().map(|a| a.wallpaper.clone()))
+    }
+
+    /// Shows the wallpaper that follows the current one in the playlist, on every monitor.
+    fn next_wallpaper(&mut self) -> anyhow::Result<()> {
+        self.rotation_due = Some(Instant::now() + self.config.rotation.interval());
+        let available: Vec<String> = self
+            .library
+            .scan()
+            .into_iter()
+            .filter(|entry| {
+                matches!(
+                    entry.manifest.kind,
+                    WallpaperKind::Shader | WallpaperKind::Image | WallpaperKind::Video
+                )
+            })
+            .map(|entry| entry.id().to_owned())
+            .collect();
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos() as u64);
+        // A wallpaper that fails to load is skipped, so one broken file does not stop the
+        // playlist.
+        let mut current = self.shown();
+        for attempt in 0..available.len() as u64 {
+            let Some(next) = self.config.rotation.next(
+                current.as_deref(),
+                &available,
+                seed.wrapping_add(attempt),
+            ) else {
+                break;
+            };
+            match self.set_wallpaper(&next, None) {
+                Ok(()) => return Ok(()),
+                Err(err) => tracing::warn!("playlist: skipping `{next}`: {err:#}"),
+            }
+            current = Some(next);
+        }
+        bail!("there is no other wallpaper to switch to")
     }
 
     fn rebuild_slots(&mut self) {
@@ -458,6 +563,8 @@ impl Engine {
             }
             Request::SetWallpaper { wallpaper, monitor } => {
                 self.set_wallpaper(&wallpaper, monitor.as_deref())?;
+                // A wallpaper picked by hand gets its full turn before the playlist moves on.
+                self.rotation_due = None;
                 Response::Ok
             }
             Request::ClearWallpaper { monitor } => {
@@ -476,6 +583,7 @@ impl Engine {
                     }
                 }
                 self.config.properties.remove(&wallpaper);
+                self.config.rotation.forget(&wallpaper);
                 self.save_and_apply()?;
                 self.library.remove(&wallpaper)?;
                 Response::Ok
@@ -523,6 +631,18 @@ impl Engine {
                 let entry = self.wallpaper(&wallpaper)?;
                 self.config.properties.remove(entry.id());
                 self.save_properties(&entry)?;
+                Response::Ok
+            }
+            Request::SetRotation { rotation } => {
+                self.config.rotation = rotation.sanitized();
+                self.rotation_due = None;
+                self.schedule_applied = None;
+                self.save_and_apply()?;
+                self.rotate();
+                Response::Ok
+            }
+            Request::NextWallpaper => {
+                self.next_wallpaper()?;
                 Response::Ok
             }
             Request::Shutdown => {

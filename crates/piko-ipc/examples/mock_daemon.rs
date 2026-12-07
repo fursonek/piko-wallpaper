@@ -188,6 +188,11 @@ fn handle(state: &mut State, request: Request) -> Response {
             state.config.clock = clock.sanitized();
             Response::Ok
         }
+        Request::SetRotation { rotation } => {
+            state.config.rotation = rotation.sanitized();
+            Response::Ok
+        }
+        Request::NextWallpaper => Response::Ok,
         Request::Shutdown => Response::Ok,
     }
 }

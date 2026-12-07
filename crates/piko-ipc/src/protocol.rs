@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use piko_core::config::{Clock, General, Playback};
-use piko_core::{Config, FitMode, ImportMeta, WallpaperEntry};
+use piko_core::{Config, FitMode, ImportMeta, Rotation, WallpaperEntry};
 use serde::{Deserialize, Serialize};
 
 /// Bumped on every incompatible protocol change.
@@ -77,6 +77,13 @@ pub enum Request {
     ResetProperties {
         wallpaper: String,
     },
+    /// Replace the playlist and schedule settings.
+    SetRotation {
+        rotation: Rotation,
+    },
+    /// Move on to the next wallpaper of the playlist now, on every monitor. Works whether or
+    /// not the playlist is switched on.
+    NextWallpaper,
     /// Stop the daemon.
     Shutdown,
 }

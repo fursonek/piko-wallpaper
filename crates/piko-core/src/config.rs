@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde::{Deserialize, Serialize};
 
-use crate::Manifest;
+use crate::{Manifest, Rotation};
 
 /// What the engine does with a wallpaper when a rule matches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
@@ -310,6 +310,8 @@ pub struct Config {
     pub general: General,
     pub playback: Playback,
     pub clock: Clock,
+    /// Changing the wallpaper on a timer or by time of day.
+    pub rotation: Rotation,
     /// Per-monitor settings keyed by stable monitor id. The key `"*"` is the default for
     /// monitors without their own entry.
     pub monitors: BTreeMap<String, MonitorConfig>,
@@ -328,6 +330,7 @@ impl Config {
             Ok(text) => {
                 let mut config: Self = toml::from_str(&text)?;
                 config.clock = config.clock.sanitized();
+                config.rotation = config.rotation.sanitized();
                 Ok(config)
             }
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),

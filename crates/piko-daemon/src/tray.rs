@@ -8,6 +8,7 @@ use tray_icon::{Icon, MouseButton, TrayIcon, TrayIconBuilder, TrayIconEvent};
 pub enum TrayAction {
     OpenApp,
     TogglePause,
+    NextWallpaper,
     Quit,
 }
 
@@ -15,6 +16,7 @@ pub struct Tray {
     _icon: TrayIcon,
     open: MenuItem,
     pause: MenuItem,
+    next: MenuItem,
     quit: MenuItem,
 }
 
@@ -23,9 +25,10 @@ impl Tray {
     pub fn new() -> anyhow::Result<Self> {
         let open = MenuItem::new("Open Piko Wallpaper", true, None);
         let pause = MenuItem::new("Pause", true, None);
+        let next = MenuItem::new("Next wallpaper", true, None);
         let quit = MenuItem::new("Quit", true, None);
         let menu = Menu::new();
-        menu.append_items(&[&open, &pause, &PredefinedMenuItem::separator(), &quit])?;
+        menu.append_items(&[&open, &pause, &next, &PredefinedMenuItem::separator(), &quit])?;
 
         let icon = TrayIconBuilder::new()
             .with_tooltip("Piko Wallpaper")
@@ -33,7 +36,7 @@ impl Tray {
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
             .build()?;
-        Ok(Self { _icon: icon, open, pause, quit })
+        Ok(Self { _icon: icon, open, pause, next, quit })
     }
 
     pub fn set_paused(&self, paused: bool) {
@@ -48,6 +51,8 @@ impl Tray {
                 actions.push(TrayAction::OpenApp);
             } else if event.id == self.pause.id() {
                 actions.push(TrayAction::TogglePause);
+            } else if event.id == self.next.id() {
+                actions.push(TrayAction::NextWallpaper);
             } else if event.id == self.quit.id() {
                 actions.push(TrayAction::Quit);
             }

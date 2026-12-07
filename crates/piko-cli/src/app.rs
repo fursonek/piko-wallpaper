@@ -84,6 +84,10 @@ impl<'a> App<'a> {
             Command::Resume => self.pause(false),
             Command::Toggle => self.toggle(),
             Command::Clock { state } => self.clock(&state),
+            Command::Next => self.next(),
+            Command::Playlist { state, every, shuffle, in_order } => {
+                self.playlist(&state, every, shuffle, in_order)
+            }
             Command::Prop { wallpaper, name, value, reset } => {
                 self.prop(wallpaper, name, value, reset)
             }
@@ -269,6 +273,60 @@ impl<'a> App<'a> {
         let enabled = clock.enabled;
         self.call(Request::SetClock { clock })?;
         self.say(if enabled { "Clock shown." } else { "Clock hidden." })
+    }
+
+    fn next(&mut self) -> anyhow::Result<()> {
+        self.call(Request::NextWallpaper)?;
+        let Response::Status(status) = self.call_quiet(Request::Status)? else {
+            return Err(unexpected("status"));
+        };
+        match status.monitors.iter().find_map(|monitor| monitor.wallpaper.as_deref()) {
+            Some(wallpaper) => self.say(format!("Now showing {}.", sanitize(wallpaper))),
+            None => self.say("Switched."),
+        }
+    }
+
+    fn playlist(
+        &mut self,
+        state: &str,
+        every: Option<u32>,
+        shuffle: bool,
+        in_order: bool,
+    ) -> anyhow::Result<()> {
+        use piko_core::RotationMode;
+        // Only what was asked for changes; the list of wallpapers and the schedule stay.
+        let Response::Config(config) = self.call_quiet(Request::GetConfig)? else {
+            return Err(unexpected("config"));
+        };
+        let mut rotation = config.rotation;
+        let on = match state {
+            "on" => true,
+            "off" => false,
+            _ => rotation.mode != RotationMode::Playlist,
+        };
+        if on {
+            rotation.mode = RotationMode::Playlist;
+        } else if rotation.mode == RotationMode::Playlist {
+            rotation.mode = RotationMode::Off;
+        }
+        if let Some(minutes) = every {
+            rotation.interval_minutes = minutes;
+        }
+        if shuffle {
+            rotation.shuffle = true;
+        } else if in_order {
+            rotation.shuffle = false;
+        }
+        let summary = if on {
+            let minutes = rotation.interval_minutes;
+            let unit = if minutes == 1 { "minute" } else { "minutes" };
+            let order = if rotation.shuffle { "at random" } else { "in order" };
+            format!("Playlist on: a new wallpaper every {minutes} {unit}, {order}.")
+        } else {
+            "Playlist off.".to_owned()
+        };
+        self.call(Request::SetRotation { rotation })?;
+        self.say(summary)
     }
 
     fn prop(
@@ -684,6 +742,50 @@ default = "drizzle"
         let expected =
             Clock { enabled: true, position: ClockPosition::BottomRight, ..Default::default() };
         assert_eq!(h.requests(), vec![Request::GetConfig, Request::SetClock { clock: expected }]);
+    }
+
+    #[test]
+    fn playlist_switch_keeps_the_list() {
+        use piko_core::{Rotation, RotationMode};
+        let mut config = piko_core::Config::default();
+        config.rotation.wallpapers = vec!["a".into(), "b".into()];
+        let mut h = Harness::running(vec![Response::Config(Box::new(config)), Response::Ok]);
+        let cmd = Command::Playlist {
+            state: "on".into(),
+            every: Some(5),
+            shuffle: true,
+            in_order: false,
+        };
+        assert_eq!(
+            h.run(false, cmd).unwrap(),
+            "Playlist on: a new wallpaper every 5 minutes, at random.
+"
+        );
+        let expected = Rotation {
+            mode: RotationMode::Playlist,
+            wallpapers: vec!["a".into(), "b".into()],
+            interval_minutes: 5,
+            shuffle: true,
+            ..Default::default()
+        };
+        assert_eq!(
+            h.requests(),
+            vec![Request::GetConfig, Request::SetRotation { rotation: expected }]
+        );
+    }
+
+    #[test]
+    fn next_says_what_is_shown() {
+        let mut h = Harness::running(vec![Response::Ok, status(false)]);
+        let out = h.run(false, Command::Next).unwrap();
+        assert!(
+            out.starts_with("Now showing ")
+                || out
+                    == "Switched.
+",
+            "{out}"
+        );
+        assert_eq!(h.requests(), vec![Request::NextWallpaper, Request::Status]);
     }
 
     #[test]

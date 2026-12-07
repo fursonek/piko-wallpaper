@@ -42,6 +42,7 @@ use windows::Win32::Graphics::Gdi::{
     HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MONITORINFOEXW, MonitorFromPoint,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::SystemInformation::GetLocalTime;
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor, MDT_EFFECTIVE_DPI,
     SetProcessDpiAwarenessContext,
@@ -158,6 +159,12 @@ pub struct Pointer {
     pub y: i32,
     /// The main button is held and the cursor is over the desktop, not over an app's window.
     pub pressed: bool,
+}
+
+/// Minutes since midnight on the user's clock.
+pub fn local_minutes() -> u32 {
+    let time = unsafe { GetLocalTime() };
+    u32::from(time.wHour) * 60 + u32::from(time.wMinute)
 }
 
 pub fn pointer() -> Option<Pointer> {
