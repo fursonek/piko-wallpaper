@@ -83,6 +83,12 @@ fn handle(state: &Mutex<State>, library: &Library, request: Request) -> Response
             Ok(entry) => Response::Wallpaper(Box::new(entry)),
             Err(err) => Response::error(format!("{err:#}")),
         },
+        Request::ImportAs { path, meta, preview } => {
+            match library.import_as(&path, meta, preview.as_deref()) {
+                Ok(entry) => Response::Wallpaper(Box::new(entry)),
+                Err(err) => Response::error(format!("{err:#}")),
+            }
+        }
         Request::Remove { wallpaper } => match library.remove(&wallpaper) {
             Ok(()) => Response::Ok,
             Err(err) => Response::error(err),

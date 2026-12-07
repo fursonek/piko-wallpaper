@@ -118,6 +118,12 @@ fn handle(state: &mut State, request: Request) -> Response {
             Ok(entry) => Response::Wallpaper(Box::new(entry)),
             Err(err) => Response::error(format!("{err:#}")),
         },
+        Request::ImportAs { path, meta, preview } => {
+            match state.library.import_as(&path, meta, preview.as_deref()) {
+                Ok(entry) => Response::Wallpaper(Box::new(entry)),
+                Err(err) => Response::error(format!("{err:#}")),
+            }
+        }
         Request::Remove { wallpaper } => {
             for monitor in state.config.monitors.values_mut() {
                 if monitor.wallpaper.as_deref() == Some(wallpaper.as_str()) {

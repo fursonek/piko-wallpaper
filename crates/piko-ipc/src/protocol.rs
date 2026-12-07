@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 
 use piko_core::config::{General, Playback};
-use piko_core::{Config, FitMode, WallpaperEntry};
+use piko_core::{Config, FitMode, ImportMeta, WallpaperEntry};
 use serde::{Deserialize, Serialize};
 
 /// Bumped on every incompatible protocol change.
@@ -27,6 +27,14 @@ pub enum Request {
     /// Import a media file or wallpaper directory into the library.
     Import {
         path: PathBuf,
+    },
+    /// Import a media file under a given id with known metadata, optionally with a preview
+    /// image. Importing an id that is already installed returns the installed wallpaper.
+    ImportAs {
+        path: PathBuf,
+        meta: ImportMeta,
+        #[serde(default)]
+        preview: Option<PathBuf>,
     },
     /// Delete a wallpaper from the library.
     Remove {

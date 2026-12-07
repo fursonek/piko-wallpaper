@@ -431,6 +431,9 @@ impl Engine {
                 Response::Ok
             }
             Request::Import { path } => Response::Wallpaper(Box::new(self.library.import(&path)?)),
+            Request::ImportAs { path, meta, preview } => Response::Wallpaper(Box::new(
+                self.library.import_as(&path, meta, preview.as_deref())?,
+            )),
             Request::Remove { wallpaper } => {
                 for monitor in self.config.monitors.values_mut() {
                     if monitor.wallpaper.as_deref() == Some(wallpaper.as_str()) {
