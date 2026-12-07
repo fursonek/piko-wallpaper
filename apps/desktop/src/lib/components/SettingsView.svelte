@@ -281,29 +281,3 @@
   </div>
 </div>
 
-<style>
-  .range {
-    appearance: none;
-    height: 4px;
-    border-radius: 999px;
-    background: linear-gradient(to right, var(--accent) var(--fill, 0%), var(--surface-3) var(--fill, 0%));
-  }
-  .range::-webkit-slider-thumb {
-    appearance: none;
-    width: 16px;
-    height: 16px;
-    border-radius: 999px;
-    background: #fff;
-    border: 4px solid var(--accent);
-    box-shadow: 0 2px 6px rgb(0 0 0 / 0.35);
-    transition: transform 200ms var(--ease-spring);
-    transition: transform 120ms ease;
-  }
-  .range:hover::-webkit-slider-thumb {
-    transform: scale(1.15);
-  }
-  .range:focus-visible {
-    outline: 2px solid var(--ring);
-    outline-offset: 4px;
-  }
-</style>
