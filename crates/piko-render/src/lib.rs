@@ -5,11 +5,13 @@
 
 mod gpu;
 mod image_content;
+mod pointer;
 mod preview;
 mod shader_content;
 mod surface;
 
 pub use gpu::Gpu;
+pub use pointer::PointerHistory;
 pub use preview::render_shader_preview;
 pub use shader_content::{SHADER_PRELUDE, ShaderParam, ShaderValue, shader_params};
 pub use surface::{FrameInput, RenderOutcome, WallpaperSurface};

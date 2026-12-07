@@ -3,7 +3,7 @@
 use image::RgbaImage;
 
 use crate::shader_content::{ShaderContent, ShaderParam, ShaderUniforms};
-use crate::{Gpu, RenderError};
+use crate::{Gpu, PointerHistory, RenderError};
 
 /// Renders one frame of a shader wallpaper at `time` seconds into an image.
 pub fn render_shader_preview(
@@ -59,14 +59,13 @@ pub fn render_shader_preview(
         shader.draw(
             gpu,
             &mut pass,
-            &ShaderUniforms {
-                resolution: [width as f32, height as f32],
-                mouse: [-1.0, -1.0],
+            &ShaderUniforms::new(
+                (width, height),
                 time,
-                delta: 1.0 / 60.0,
-                frame: 0,
-                _pad: 0,
-            },
+                1.0 / 60.0,
+                0,
+                &PointerHistory::sample(width as f32, height as f32, time),
+            ),
         );
     }
     encoder.copy_texture_to_buffer(

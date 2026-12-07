@@ -5,6 +5,7 @@ use piko_core::FitMode;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::image_content::ImageContent;
+use crate::pointer::PointerHistory;
 use crate::shader_content::{ShaderContent, ShaderParam, ShaderUniforms};
 use crate::{Gpu, RenderError};
 
@@ -15,8 +16,8 @@ pub struct FrameInput {
     pub time: f32,
     /// Seconds since the previous frame.
     pub delta: f32,
-    /// Cursor position in surface pixels, if known.
-    pub mouse: Option<(f32, f32)>,
+    /// What the pointer did lately, in surface pixels.
+    pub pointer: PointerHistory,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -176,18 +177,16 @@ impl WallpaperSurface {
             match &self.content {
                 Content::Empty => {}
                 Content::Shader(shader) => {
-                    let mouse = input.mouse.unwrap_or((-1.0, -1.0));
                     shader.draw(
                         &self.gpu,
                         &mut pass,
-                        &ShaderUniforms {
-                            resolution: [size.0 as f32, size.1 as f32],
-                            mouse: [mouse.0, mouse.1],
-                            time: input.time,
-                            delta: input.delta,
-                            frame: self.frame,
-                            _pad: 0,
-                        },
+                        &ShaderUniforms::new(
+                            size,
+                            input.time,
+                            input.delta,
+                            self.frame,
+                            &input.pointer,
+                        ),
                     );
                 }
                 Content::Image(image) => image.draw(&self.gpu, &mut pass, size),

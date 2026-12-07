@@ -46,6 +46,7 @@ use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor, MDT_EFFECTIVE_DPI,
     SetProcessDpiAwarenessContext,
 };
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON};
 use windows::Win32::UI::WindowsAndMessaging::*;
 use windows::core::{BOOL, Interface, PCWSTR, w};
 
@@ -149,9 +150,37 @@ pub fn work_area(monitor: &MonitorInfo) -> (i32, i32, u32, u32) {
 }
 
 /// Cursor position in virtual-desktop physical pixels.
-pub fn cursor_position() -> Option<(i32, i32)> {
+/// The mouse pointer as wallpapers see it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pointer {
+    /// Position in physical pixels of the virtual desktop.
+    pub x: i32,
+    pub y: i32,
+    /// The main button is held and the cursor is over the desktop, not over an app's window.
+    pub pressed: bool,
+}
+
+pub fn pointer() -> Option<Pointer> {
     let mut point = POINT::default();
-    unsafe { GetCursorPos(&mut point) }.ok().map(|()| (point.x, point.y))
+    unsafe { GetCursorPos(&mut point) }.ok()?;
+    // GetAsyncKeyState reports the physical buttons; left-handed setups swap them.
+    let button =
+        if unsafe { GetSystemMetrics(SM_SWAPBUTTON) } != 0 { VK_RBUTTON } else { VK_LBUTTON };
+    let held = unsafe { GetAsyncKeyState(i32::from(button.0)) } < 0;
+    Some(Pointer { x: point.x, y: point.y, pressed: held && over_desktop(point) })
+}
+
+/// `true` when the window under `point` belongs to the desktop: the icons or the wallpaper.
+fn over_desktop(point: POINT) -> bool {
+    let window = unsafe { WindowFromPoint(point) };
+    if window.is_invalid() {
+        return false;
+    }
+    let root = unsafe { GetAncestor(window, GA_ROOT) };
+    let mut name = [0u16; 32];
+    let len = unsafe { GetClassNameW(root, &mut name) }.max(0) as usize;
+    let class = String::from_utf16_lossy(&name[..len]);
+    class == "Progman" || class == "WorkerW"
 }
 
 /// Where wallpaper windows get attached in the shell's window tree.

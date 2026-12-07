@@ -264,6 +264,9 @@ struct Piko {
     time: f32,         // seconds since the wallpaper started, pauses with playback
     delta: f32,        // seconds since the previous frame
     frame: u32,        // frame counter
+    mouse_down: u32,   // 1 while the main button is held on the desktop, else 0
+    clicks: array<vec4f, 8>,  // the last clicks on the desktop, newest first
+    trail: array<vec4f, 32>,  // where the cursor has been lately, newest first
 }
 @group(0) @binding(0) var<uniform> piko: Piko;
 ```
@@ -287,6 +290,24 @@ range are clamped. The alpha component is ignored; wallpapers are always opaque.
 
 `piko.time` is measured in seconds from the moment the wallpaper started and does not advance
 while playback is paused, so animations resume where they stopped.
+
+#### Pointer
+
+`piko.mouse` follows the cursor wherever it is, also over other windows and on other
+monitors, in which case it lies outside `0..resolution`.
+
+Every entry of `piko.clicks` and `piko.trail` holds a position in `xy`, in the same pixels as
+`frag_coord`, and the value `piko.time` had at that moment in `z`, so `piko.time - entry.z` is
+its age in seconds. `w` is reserved and `0`. Entries that were never filled have a `z` far in
+the past (`-100000`); an effect that fades with age needs no special case for them.
+
+- `piko.clicks` records presses of the main mouse button while the cursor is over the
+  desktop, that is over the wallpaper or the icons. Clicks in other windows are not reported.
+- `piko.trail` is the cursor position sampled about 30 times a second, so it covers roughly
+  the last second. It keeps being sampled while the cursor rests.
+
+Shaders keep no state between frames, so these two are what an effect that outlasts the
+moment (a ripple, a wake, a spark) is built from.
 
 #### Properties
 

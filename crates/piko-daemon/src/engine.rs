@@ -10,7 +10,7 @@ use piko_core::config::ALL_MONITORS;
 use piko_core::{Config, FitMode, Library, WallpaperEntry, WallpaperKind, paths};
 use piko_ipc::{MonitorStatus, PROTOCOL_VERSION, PlaybackState, Request, Response, Status};
 use piko_platform::{MonitorInfo, Pump, WallpaperWindow};
-use piko_render::{FrameInput, Gpu, WallpaperSurface};
+use piko_render::{FrameInput, Gpu, PointerHistory, WallpaperSurface};
 use piko_rules::geometry::Rect;
 use piko_rules::probe::{MonitorArea, ProbeOptions, Prober};
 use piko_rules::{Action, RuleEngine};
@@ -41,6 +41,8 @@ struct Active {
     _window: Arc<WallpaperWindow>,
     /// Seconds of playback; stands still while paused.
     time: f32,
+    /// Clicks and cursor movement, for shaders that react to them.
+    pointer: PointerHistory,
     last_frame: Option<Instant>,
     next_due: Instant,
     static_frames_left: u8,
@@ -363,6 +365,7 @@ impl Engine {
             _window: window,
             content,
             time: 0.0,
+            pointer: PointerHistory::default(),
             last_frame: None,
             next_due: Instant::now(),
             static_frames_left: STATIC_FRAMES,
@@ -410,12 +413,13 @@ impl Engine {
                 active.time += delta;
                 active.last_frame = Some(now);
 
-                let mouse = animated
-                    .then(|| *cursor.get_or_insert_with(piko_platform::cursor_position))
-                    .flatten()
-                    .map(|(x, y)| ((x - slot.monitor.x) as f32, (y - slot.monitor.y) as f32));
+                let pointer =
+                    animated.then(|| *cursor.get_or_insert_with(piko_platform::pointer)).flatten();
+                let position =
+                    pointer.map(|p| ((p.x - slot.monitor.x) as f32, (p.y - slot.monitor.y) as f32));
+                active.pointer.record(active.time, position, pointer.is_some_and(|p| p.pressed));
                 let started = Instant::now();
-                surface.render(FrameInput { time: active.time, delta, mouse });
+                surface.render(FrameInput { time: active.time, delta, pointer: active.pointer });
                 self.stats.frames += 1;
                 self.stats.render_time += started.elapsed();
                 active.static_frames_left = active.static_frames_left.saturating_sub(1);

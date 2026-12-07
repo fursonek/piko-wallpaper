@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use piko_core::{Manifest, PropertyValue};
 
+use crate::pointer::{CLICKS, PointerHistory, TRAIL};
 use crate::{Gpu, RenderError};
 
 /// WGSL prepended to every shader wallpaper. Part of the wallpaper format spec.
@@ -12,6 +13,9 @@ struct Piko {
     time: f32,
     delta: f32,
     frame: u32,
+    mouse_down: u32,
+    clicks: array<vec4f, 8>,
+    trail: array<vec4f, 32>,
 }
 @group(0) @binding(0) var<uniform> piko: Piko;
 ";
@@ -138,14 +142,38 @@ fn piko_fs(@builtin(position) position: vec4f) -> @location(0) vec4f {
 ";
 
 #[repr(C)]
-#[derive(Debug, Clone, Copy, Default, bytemuck::Pod, bytemuck::Zeroable)]
+#[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
 pub(crate) struct ShaderUniforms {
     pub resolution: [f32; 2],
     pub mouse: [f32; 2],
     pub time: f32,
     pub delta: f32,
     pub frame: u32,
-    pub _pad: u32,
+    pub mouse_down: u32,
+    pub clicks: [[f32; 4]; CLICKS],
+    pub trail: [[f32; 4]; TRAIL],
+}
+
+impl ShaderUniforms {
+    pub fn new(
+        resolution: (u32, u32),
+        time: f32,
+        delta: f32,
+        frame: u32,
+        pointer: &PointerHistory,
+    ) -> Self {
+        let mouse = pointer.position().unwrap_or((-1.0, -1.0));
+        Self {
+            resolution: [resolution.0 as f32, resolution.1 as f32],
+            mouse: [mouse.0, mouse.1],
+            time,
+            delta,
+            frame,
+            mouse_down: u32::from(pointer.pressed),
+            clicks: pointer.clicks,
+            trail: pointer.trail,
+        }
+    }
 }
 
 pub(crate) struct ShaderContent {
