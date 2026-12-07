@@ -1,0 +1,31 @@
+spec = 1
+id = "piko.pond"
+name = "Pond"
+version = "1.0.0"
+author = "Piko Wallpaper"
+license = "MIT OR Apache-2.0"
+description = "Still water. Click the desktop to drop a stone, move the cursor to leave a wake."
+type = "shader"
+entry = "main.wgsl"
+tags = ["interactive", "water", "calm"]
+
+[properties.ripples]
+type = "slider"
+label = "Ripple strength"
+min = 0.0
+max = 2.0
+default = 1.0
+step = 0.1
+
+[properties.speed]
+type = "slider"
+label = "Speed"
+min = 0.0
+max = 3.0
+default = 1.0
+step = 0.1
+
+[properties.water]
+type = "color"
+label = "Water"
+default = "#0e5a66"
