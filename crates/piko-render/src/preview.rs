@@ -2,19 +2,20 @@
 
 use image::RgbaImage;
 
-use crate::shader_content::{ShaderContent, ShaderUniforms};
+use crate::shader_content::{ShaderContent, ShaderParam, ShaderUniforms};
 use crate::{Gpu, RenderError};
 
 /// Renders one frame of a shader wallpaper at `time` seconds into an image.
 pub fn render_shader_preview(
     gpu: &Gpu,
     source: &str,
+    params: &[ShaderParam],
     width: u32,
     height: u32,
     time: f32,
 ) -> Result<RgbaImage, RenderError> {
     let format = wgpu::TextureFormat::Rgba8Unorm;
-    let shader = ShaderContent::new(gpu, source, format)?;
+    let shader = ShaderContent::new(gpu, source, format, params)?;
     let device = &gpu.device;
 
     let size = wgpu::Extent3d { width, height, depth_or_array_layers: 1 };

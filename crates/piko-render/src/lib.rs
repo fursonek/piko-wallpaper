@@ -11,7 +11,7 @@ mod surface;
 
 pub use gpu::Gpu;
 pub use preview::render_shader_preview;
-pub use shader_content::SHADER_PRELUDE;
+pub use shader_content::{SHADER_PRELUDE, ShaderParam, ShaderValue, shader_params};
 pub use surface::{FrameInput, RenderOutcome, WallpaperSurface};
 
 #[derive(Debug, thiserror::Error)]

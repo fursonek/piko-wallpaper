@@ -5,7 +5,7 @@ use piko_core::FitMode;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::image_content::ImageContent;
-use crate::shader_content::{ShaderContent, ShaderUniforms};
+use crate::shader_content::{ShaderContent, ShaderParam, ShaderUniforms};
 use crate::{Gpu, RenderError};
 
 /// Per-frame inputs for animated content.
@@ -99,17 +99,33 @@ impl WallpaperSurface {
         self.content = Content::Empty;
     }
 
-    /// Shows a shader wallpaper from WGSL source defining `piko_main`.
-    pub fn set_shader(&mut self, source: &str) -> Result<(), RenderError> {
-        self.content = Content::Shader(ShaderContent::new(&self.gpu, source, self.config.format)?);
+    /// Shows a shader wallpaper from WGSL source defining `piko_main`. `params` are the
+    /// values of its properties.
+    pub fn set_shader(&mut self, source: &str, params: &[ShaderParam]) -> Result<(), RenderError> {
+        self.content =
+            Content::Shader(ShaderContent::new(&self.gpu, source, self.config.format, params)?);
         self.frame = 0;
         Ok(())
     }
 
-    pub fn set_shader_file(&mut self, path: &Path) -> Result<(), RenderError> {
+    pub fn set_shader_file(
+        &mut self,
+        path: &Path,
+        params: &[ShaderParam],
+    ) -> Result<(), RenderError> {
         let source = std::fs::read_to_string(path)
             .map_err(|source| RenderError::Io { path: path.to_owned(), source })?;
-        self.set_shader(&source)
+        self.set_shader(&source, params)
+    }
+
+    /// Gives the shader being shown new property values, without restarting it. Returns
+    /// `false` when no shader is shown or the params do not match the ones it was built
+    /// with.
+    pub fn set_shader_params(&mut self, params: &[ShaderParam]) -> bool {
+        match &self.content {
+            Content::Shader(shader) => shader.set_params(&self.gpu, params),
+            _ => false,
+        }
     }
 
     pub fn set_image(&mut self, path: &Path, fit: FitMode) -> Result<(), RenderError> {

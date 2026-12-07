@@ -30,7 +30,12 @@ fn main() -> anyhow::Result<()> {
     for (index, path) in shaders.iter().enumerate() {
         let name = path.parent().and_then(|p| p.file_name()).unwrap_or_default().to_string_lossy();
         let source = std::fs::read_to_string(path)?;
-        match render_shader_preview(&gpu, &source, TILE.0, TILE.1, time) {
+        // Properties are rendered with their defaults; a bare shader file has none.
+        let params = match piko_core::Manifest::load(&path.with_file_name("wallpaper.toml")) {
+            Ok(manifest) => piko_render::shader_params(&manifest, None),
+            Err(_) => Vec::new(),
+        };
+        match render_shader_preview(&gpu, &source, &params, TILE.0, TILE.1, time) {
             Ok(tile) => {
                 let (column, row) = (index as u32 % COLUMNS, index as u32 / COLUMNS);
                 imageops::replace(

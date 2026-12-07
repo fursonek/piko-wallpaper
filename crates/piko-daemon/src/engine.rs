@@ -346,7 +346,11 @@ impl Engine {
             let mut surface =
                 WallpaperSurface::new(gpu, window.clone(), monitor.width, monitor.height)?;
             match kind {
-                WallpaperKind::Shader => surface.set_shader_file(&path)?,
+                WallpaperKind::Shader => {
+                    let stored = self.config.properties.get(entry.id());
+                    let params = piko_render::shader_params(&entry.manifest, stored);
+                    surface.set_shader_file(&path, &params)?;
+                }
                 _ => surface.set_image(&path, fit)?,
             }
             Content::Render(surface)
@@ -526,7 +530,10 @@ impl Engine {
                 let gpu = self.gpu()?;
                 let source = std::fs::read_to_string(entry.entry_path())?;
                 // A few seconds in, so shaders that fade in are past their intro.
-                let image = piko_render::render_shader_preview(&gpu, &source, 640, 400, 6.0)?;
+                // Thumbnails show the wallpaper as it ships, whatever the user changed.
+                let params = piko_render::shader_params(&entry.manifest, None);
+                let image =
+                    piko_render::render_shader_preview(&gpu, &source, &params, 640, 400, 6.0)?;
                 image.save(entry.dir.join(PREVIEW_FILE))?;
                 entry.manifest.preview = Some(PREVIEW_FILE.to_owned());
                 std::fs::write(
