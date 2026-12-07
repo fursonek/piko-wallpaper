@@ -29,6 +29,24 @@ impl WallpaperEntry {
     }
 }
 
+/// What is known about a file that is imported from somewhere else than the user's disk,
+/// such as an online source.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+pub struct ImportMeta {
+    /// Id the wallpaper gets. Importing the same id again returns the installed wallpaper.
+    pub id: String,
+    pub name: String,
+    #[serde(default)]
+    pub author: Option<String>,
+    #[serde(default)]
+    pub license: Option<String>,
+    /// Free text; by convention the page the wallpaper came from.
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub tags: Vec<String>,
+}
+
 /// Handle to a library root directory.
 #[derive(Debug, Clone)]
 pub struct Library {
@@ -98,12 +116,8 @@ impl Library {
     }
 
     fn import_file(&self, source: &Path) -> anyhow::Result<WallpaperEntry> {
-        let ext = source.extension().and_then(|e| e.to_str()).unwrap_or_default();
-        let kind = WallpaperKind::from_extension(ext)
-            .with_context(|| format!("unsupported file type `.{ext}`"))?;
+        let (kind, file_name) = media_file(source)?;
         let stem = source.file_stem().and_then(|s| s.to_str()).unwrap_or("wallpaper");
-        let file_name =
-            source.file_name().and_then(|s| s.to_str()).context("file name is not valid UTF-8")?;
 
         // Importing the same file again returns the wallpaper that is already there.
         if let Some(existing) = self.find_imported(source, file_name) {
@@ -111,28 +125,77 @@ impl Library {
         }
 
         let id = self.free_id(&format!("local.{}", slugify(stem)));
-        let dir = self.root.join(&id);
-        std::fs::create_dir_all(&dir)?;
-        std::fs::copy(source, dir.join(file_name))
-            .with_context(|| format!("cannot copy {}", source.display()))?;
+        let meta = ImportMeta { id, name: stem.to_owned(), ..Default::default() };
+        self.install_file(source, kind, file_name, meta, None)
+    }
 
-        let manifest = Manifest {
+    /// Imports a media file under a given id and with known metadata, optionally with a
+    /// separate preview image. Used for wallpapers downloaded from online sources: the id
+    /// identifies the item at its source, so importing it twice yields one wallpaper.
+    pub fn import_as(
+        &self,
+        source: &Path,
+        meta: ImportMeta,
+        preview: Option<&Path>,
+    ) -> anyhow::Result<WallpaperEntry> {
+        if let Some(existing) = self.get(&meta.id) {
+            return Ok(existing);
+        }
+        std::fs::create_dir_all(&self.root)?;
+        let (kind, file_name) = media_file(source)?;
+        self.install_file(source, kind, file_name, meta, preview)
+    }
+
+    fn install_file(
+        &self,
+        source: &Path,
+        kind: WallpaperKind,
+        file_name: &str,
+        meta: ImportMeta,
+        preview: Option<&Path>,
+    ) -> anyhow::Result<WallpaperEntry> {
+        let mut manifest = Manifest {
             spec: SPEC_VERSION,
-            id,
-            name: stem.to_owned(),
+            id: meta.id,
+            name: meta.name,
             version: "1.0.0".into(),
-            author: None,
-            license: None,
-            description: None,
+            author: meta.author,
+            license: meta.license,
+            description: meta.description,
             kind,
             entry: file_name.to_owned(),
             preview: (kind == WallpaperKind::Image).then(|| file_name.to_owned()),
-            tags: Vec::new(),
+            tags: meta.tags,
             permissions: Vec::new(),
             properties: Default::default(),
         };
         manifest.validate()?;
-        std::fs::write(dir.join(MANIFEST_FILE), manifest.to_toml())?;
+
+        let dir = self.root.join(&manifest.id);
+        if dir.exists() {
+            // A leftover without a valid manifest (an interrupted import).
+            std::fs::remove_dir_all(&dir)?;
+        }
+        std::fs::create_dir_all(&dir)?;
+        let installed = (|| -> anyhow::Result<()> {
+            std::fs::copy(source, dir.join(file_name))
+                .with_context(|| format!("cannot copy {}", source.display()))?;
+            if let Some(preview) = preview
+                && let Some(ext) = preview.extension().and_then(|e| e.to_str())
+                && WallpaperKind::from_extension(ext) == Some(WallpaperKind::Image)
+            {
+                let name = format!("preview.{}", ext.to_ascii_lowercase());
+                if name != file_name && std::fs::copy(preview, dir.join(&name)).is_ok() {
+                    manifest.preview = Some(name);
+                }
+            }
+            std::fs::write(dir.join(MANIFEST_FILE), manifest.to_toml())?;
+            Ok(())
+        })();
+        if let Err(err) = installed {
+            let _ = std::fs::remove_dir_all(&dir);
+            return Err(err);
+        }
         Ok(WallpaperEntry { manifest, dir })
     }
 
@@ -163,6 +226,16 @@ impl Library {
             .find(|id| !self.root.join(id).exists())
             .expect("unbounded iterator")
     }
+}
+
+/// The wallpaper kind and file name of a media file, judged by its extension.
+fn media_file(source: &Path) -> anyhow::Result<(WallpaperKind, &str)> {
+    let ext = source.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    let kind = WallpaperKind::from_extension(ext)
+        .with_context(|| format!("unsupported file type `.{ext}`"))?;
+    let file_name =
+        source.file_name().and_then(|s| s.to_str()).context("file name is not valid UTF-8")?;
+    Ok((kind, file_name))
 }
 
 fn slugify(name: &str) -> String {
@@ -236,6 +309,34 @@ mod tests {
         assert_eq!(library.get(first.id()).unwrap(), first);
         library.remove(first.id()).unwrap();
         assert_eq!(library.scan().len(), 1);
+    }
+
+    #[test]
+    fn import_as_keeps_metadata_and_is_idempotent() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (clip, thumb) = (tmp.path().join("clip.mp4"), tmp.path().join("thumb.JPG"));
+        std::fs::write(&clip, b"x").unwrap();
+        std::fs::write(&thumb, b"y").unwrap();
+        let library = Library::new(tmp.path().join("lib"));
+        let meta = ImportMeta {
+            id: "online.example.42".into(),
+            name: "Rainy Street".into(),
+            author: Some("Someone".into()),
+            ..Default::default()
+        };
+
+        let entry = library.import_as(&clip, meta.clone(), Some(&thumb)).unwrap();
+        assert_eq!(entry.id(), "online.example.42");
+        assert_eq!(entry.manifest.name, "Rainy Street");
+        assert_eq!(entry.manifest.author.as_deref(), Some("Someone"));
+        assert_eq!(entry.manifest.preview.as_deref(), Some("preview.jpg"));
+        assert!(entry.preview_path().unwrap().is_file());
+
+        assert_eq!(library.import_as(&clip, meta, None).unwrap(), entry);
+        assert_eq!(library.scan().len(), 1);
+
+        let bad = ImportMeta { id: "Not Valid".into(), name: "x".into(), ..Default::default() };
+        assert!(library.import_as(&clip, bad, None).is_err());
     }
 
     #[test]

@@ -6,5 +6,5 @@ pub mod manifest;
 pub mod paths;
 
 pub use config::{Config, FitMode, MonitorConfig, RuleAction};
-pub use library::{Library, WallpaperEntry};
+pub use library::{ImportMeta, Library, WallpaperEntry};
 pub use manifest::{Manifest, Permission, Property, WallpaperKind};
