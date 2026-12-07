@@ -6,11 +6,14 @@ use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
+use piko_audio::AudioCapture;
 use piko_core::config::ALL_MONITORS;
-use piko_core::{Config, FitMode, Library, RotationMode, WallpaperEntry, WallpaperKind, paths};
+use piko_core::{
+    Config, FitMode, Library, Permission, RotationMode, WallpaperEntry, WallpaperKind, paths,
+};
 use piko_ipc::{MonitorStatus, PROTOCOL_VERSION, PlaybackState, Request, Response, Status};
 use piko_platform::{MonitorInfo, Pump, WallpaperWindow};
-use piko_render::{FrameInput, Gpu, PointerHistory, WallpaperSurface};
+use piko_render::{AudioFrame, FrameInput, Gpu, PointerHistory, WallpaperSurface};
 use piko_rules::geometry::Rect;
 use piko_rules::probe::{MonitorArea, ProbeOptions, Prober};
 use piko_rules::{Action, RuleEngine};
@@ -43,6 +46,8 @@ struct Active {
     time: f32,
     /// Clicks and cursor movement, for shaders that react to them.
     pointer: PointerHistory,
+    /// The wallpaper asked for the `audio` permission and is handed the spectrum.
+    hears: bool,
     last_frame: Option<Instant>,
     next_due: Instant,
     static_frames_left: u8,
@@ -77,6 +82,8 @@ pub struct Engine {
     /// The schedule entry (time and wallpaper) that was last put on the desktop, so a
     /// wallpaper the user picks by hand stays until the next entry begins.
     schedule_applied: Option<(String, String)>,
+    /// Listens to the audio output; only while a wallpaper on screen wants to hear it.
+    audio: Option<AudioCapture>,
 }
 
 /// Frame counters since the last tick, for debug logging.
@@ -115,6 +122,7 @@ impl Engine {
             clock_due: None,
             rotation_due: None,
             schedule_applied: None,
+            audio: None,
         };
         engine.rebuild_slots();
         Ok(engine)
@@ -413,6 +421,13 @@ impl Engine {
         if !rendering {
             self.gpu = None;
         }
+        // The same for the audio capture: it runs only while someone listens.
+        let listening = self.slots.iter().any(|s| s.active.as_ref().is_some_and(|a| a.hears));
+        if !listening {
+            self.audio = None;
+        } else if self.audio.is_none() {
+            self.audio = Some(AudioCapture::start());
+        }
         self.update_states();
         // New wallpaper windows are created on top of their siblings; the clock goes above.
         self.update_clock();
@@ -471,6 +486,8 @@ impl Engine {
             content,
             time: 0.0,
             pointer: PointerHistory::default(),
+            hears: kind == WallpaperKind::Shader
+                && entry.manifest.permissions.contains(&Permission::Audio),
             last_frame: None,
             next_due: Instant::now(),
             static_frames_left: STATIC_FRAMES,
@@ -485,6 +502,13 @@ impl Engine {
     /// `None` when nothing needs continuous rendering.
     fn render_due(&mut self, now: Instant) -> Option<Instant> {
         let mut cursor = None;
+        let audio = self.audio.as_ref().map(|capture| {
+            let spectrum = capture.spectrum();
+            AudioFrame {
+                levels: [spectrum.level, spectrum.bass, spectrum.mid, spectrum.treble],
+                bands: spectrum.bands,
+            }
+        });
         let mut next: Option<Instant> = None;
 
         for slot in &mut self.slots {
@@ -524,7 +548,12 @@ impl Engine {
                     pointer.map(|p| ((p.x - slot.monitor.x) as f32, (p.y - slot.monitor.y) as f32));
                 active.pointer.record(active.time, position, pointer.is_some_and(|p| p.pressed));
                 let started = Instant::now();
-                surface.render(FrameInput { time: active.time, delta, pointer: active.pointer });
+                surface.render(FrameInput {
+                    time: active.time,
+                    delta,
+                    pointer: active.pointer,
+                    audio: audio.filter(|_| active.hears).unwrap_or_default(),
+                });
                 self.stats.frames += 1;
                 self.stats.render_time += started.elapsed();
                 active.static_frames_left = active.static_frames_left.saturating_sub(1);

@@ -3,7 +3,7 @@
 use image::RgbaImage;
 
 use crate::shader_content::{ShaderContent, ShaderParam, ShaderUniforms};
-use crate::{Gpu, PointerHistory, RenderError};
+use crate::{AudioFrame, Gpu, PointerHistory, RenderError};
 
 /// Renders one frame of a shader wallpaper at `time` seconds into an image.
 pub fn render_shader_preview(
@@ -65,6 +65,7 @@ pub fn render_shader_preview(
                 1.0 / 60.0,
                 0,
                 &PointerHistory::sample(width as f32, height as f32, time),
+                &AudioFrame::sample(time),
             ),
         );
     }

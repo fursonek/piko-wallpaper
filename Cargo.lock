@@ -1356,6 +1356,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "piko-audio"
+version = "0.2.0"
+dependencies = [
+ "tracing",
+ "windows 0.101.0",
+]
+
+[[package]]
 name = "piko-cli"
 version = "0.2.0"
 dependencies = [
@@ -1397,6 +1405,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "image",
+ "piko-audio",
  "piko-clock",
  "piko-core",
  "piko-ipc",

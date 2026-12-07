@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 
 use piko_core::{Manifest, PropertyValue};
 
+use crate::audio::{AudioFrame, BANDS};
 use crate::pointer::{CLICKS, PointerHistory, TRAIL};
 use crate::{Gpu, RenderError};
 
@@ -16,8 +17,11 @@ struct Piko {
     mouse_down: u32,
     clicks: array<vec4f, 8>,
     trail: array<vec4f, 32>,
+    audio: vec4f,
+    spectrum: array<vec4f, 16>,
 }
 @group(0) @binding(0) var<uniform> piko: Piko;
+fn piko_band(index: i32) -> f32 { let i = clamp(index, 0, 63); return piko.spectrum[i / 4][i % 4]; }
 ";
 
 /// A value handed to a shader wallpaper as a field of `piko_props`. Part of the wallpaper
@@ -152,6 +156,8 @@ pub(crate) struct ShaderUniforms {
     pub mouse_down: u32,
     pub clicks: [[f32; 4]; CLICKS],
     pub trail: [[f32; 4]; TRAIL],
+    pub audio: [f32; 4],
+    pub spectrum: [[f32; 4]; BANDS / 4],
 }
 
 impl ShaderUniforms {
@@ -161,6 +167,7 @@ impl ShaderUniforms {
         delta: f32,
         frame: u32,
         pointer: &PointerHistory,
+        audio: &AudioFrame,
     ) -> Self {
         let mouse = pointer.position().unwrap_or((-1.0, -1.0));
         Self {
@@ -172,6 +179,8 @@ impl ShaderUniforms {
             mouse_down: u32::from(pointer.pressed),
             clicks: pointer.clicks,
             trail: pointer.trail,
+            audio: audio.levels,
+            spectrum: audio.packed(),
         }
     }
 }

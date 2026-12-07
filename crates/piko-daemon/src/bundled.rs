@@ -42,10 +42,12 @@ const BUNDLED: &[Bundled] = bundled![
     "piko.outrun",
     "piko.pond",
     "piko.prism",
+    "piko.pulse",
     "piko.rain",
     "piko.ripple",
     "piko.silk",
     "piko.snowfall",
+    "piko.spectrum",
     "piko.tide",
     "piko.warp",
 ];

@@ -3,6 +3,7 @@
 //! One [`Gpu`] is shared by every monitor; each monitor gets a [`WallpaperSurface`] bound to
 //! its window. Video wallpapers do not go through this crate (see `piko-video`).
 
+mod audio;
 mod gpu;
 mod image_content;
 mod pointer;
@@ -10,6 +11,7 @@ mod preview;
 mod shader_content;
 mod surface;
 
+pub use audio::AudioFrame;
 pub use gpu::Gpu;
 pub use pointer::PointerHistory;
 pub use preview::render_shader_preview;

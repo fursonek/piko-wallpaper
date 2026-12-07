@@ -4,6 +4,7 @@ use std::sync::Arc;
 use piko_core::FitMode;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
+use crate::audio::AudioFrame;
 use crate::image_content::ImageContent;
 use crate::pointer::PointerHistory;
 use crate::shader_content::{ShaderContent, ShaderParam, ShaderUniforms};
@@ -18,6 +19,8 @@ pub struct FrameInput {
     pub delta: f32,
     /// What the pointer did lately, in surface pixels.
     pub pointer: PointerHistory,
+    /// What the computer is playing; all zero for wallpapers that may not hear it.
+    pub audio: AudioFrame,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,6 +189,7 @@ impl WallpaperSurface {
                             input.delta,
                             self.frame,
                             &input.pointer,
+                            &input.audio,
                         ),
                     );
                 }

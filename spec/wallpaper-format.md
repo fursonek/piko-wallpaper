@@ -193,8 +193,8 @@ permission is a request; the engine or the user MAY still deny it.
 
 An unknown permission value makes the manifest invalid for spec 1 engines.
 
-> Reference engine status: none of the capabilities above are offered to wallpapers yet, so
-> permissions are currently only validated.
+> Reference engine status: `audio` is offered to shader wallpapers (see 4.3). The other
+> capabilities are not offered yet and are only validated.
 
 ## 4. Wallpaper types
 
@@ -267,8 +267,13 @@ struct Piko {
     mouse_down: u32,   // 1 while the main button is held on the desktop, else 0
     clicks: array<vec4f, 8>,  // the last clicks on the desktop, newest first
     trail: array<vec4f, 32>,  // where the cursor has been lately, newest first
+    audio: vec4f,             // loudness of the sound output: overall, bass, mids, treble
+    spectrum: array<vec4f, 16>, // 64 frequency bands, four to a vector; see piko_band
 }
 @group(0) @binding(0) var<uniform> piko: Piko;
+
+// Loudness of frequency band `index`, 0 (lowest) to 63 (highest).
+fn piko_band(index: i32) -> f32
 ```
 
 and **appends** the vertex stage and the fragment entry point. The author's file therefore:
@@ -308,6 +313,22 @@ the past (`-100000`); an effect that fades with age needs no special case for th
 
 Shaders keep no state between frames, so these two are what an effect that outlasts the
 moment (a ripple, a wake, a spark) is built from.
+
+#### Audio
+
+A wallpaper that declares the `audio` permission is told how loud the computer's sound
+output is. Every value is in `0.0..=1.0`, already smoothed for display: it follows a beat
+almost at once and falls back over about half a second.
+
+- `piko.audio` holds the overall loudness in `x`, and the loudness below 250 Hz, from 250 Hz
+  to 2 kHz and above 2 kHz in `y`, `z` and `w`.
+- `piko_band(i)` is the loudness of one of 64 bands that run from 40 Hz to 16 kHz in equal
+  steps of pitch. An index outside `0..=63` is clamped.
+
+The values come from the sound the computer plays, never from a microphone, and a wallpaper
+gets nothing but these numbers. They are all `0.0` while nothing plays, when the engine has
+no audio backend, and always for a wallpaper without the permission, so a shader SHOULD look
+right in silence too.
 
 #### Properties
 
