@@ -84,6 +84,9 @@ impl<'a> App<'a> {
             Command::Resume => self.pause(false),
             Command::Toggle => self.toggle(),
             Command::Clock { state } => self.clock(&state),
+            Command::Prop { wallpaper, name, value, reset } => {
+                self.prop(wallpaper, name, value, reset)
+            }
             Command::Config { action: ConfigCommand::Path } => self.config_path(),
             Command::Config { action: ConfigCommand::Show } => self.config_show(),
             Command::Start => self.start(),
@@ -266,6 +269,90 @@ impl<'a> App<'a> {
         let enabled = clock.enabled;
         self.call(Request::SetClock { clock })?;
         self.say(if enabled { "Clock shown." } else { "Clock hidden." })
+    }
+
+    fn prop(
+        &mut self,
+        wallpaper: String,
+        name: Option<String>,
+        value: Option<String>,
+        reset: bool,
+    ) -> anyhow::Result<()> {
+        if reset {
+            let message = match &name {
+                Some(name) => format!("{} is back at its default.", sanitize(name)),
+                None => format!("{} is back at its defaults.", sanitize(&wallpaper)),
+            };
+            self.call(match name {
+                Some(name) => Request::SetProperty { wallpaper, name, value: None },
+                None => Request::ResetProperties { wallpaper },
+            })?;
+            return self.say(message);
+        }
+
+        let Response::Wallpapers(list) = self.call_quiet(Request::ListWallpapers)? else {
+            return Err(unexpected("wallpaper list"));
+        };
+        let Some(entry) = list.into_iter().find(|entry| entry.id() == wallpaper) else {
+            bail!("unknown wallpaper `{}` (see `piko list`)", sanitize(&wallpaper));
+        };
+        let properties = &entry.manifest.properties;
+
+        if let (Some(name), Some(text)) = (&name, &value) {
+            let Some(property) = properties.get(name) else {
+                bail!(
+                    "`{}` has no property `{}` (see `piko prop {0}`)",
+                    sanitize(&wallpaper),
+                    sanitize(name)
+                );
+            };
+            let Some(value) = property.accept_text(text) else {
+                bail!(
+                    "`{}` is not a valid value for {}; expected {}",
+                    sanitize(text),
+                    sanitize(name),
+                    output::property_hint(property)
+                );
+            };
+            let message =
+                format!("{} = {}", sanitize(name), sanitize(&output::property_text(&value)));
+            self.call(Request::SetProperty { wallpaper, name: name.clone(), value: Some(value) })?;
+            return self.say(message);
+        }
+
+        let Response::Config(config) = self.call_quiet(Request::GetConfig)? else {
+            return Err(unexpected("config"));
+        };
+        let stored = config.properties.get(entry.id());
+        if let Some(name) = &name
+            && !properties.contains_key(name)
+        {
+            bail!(
+                "`{}` has no property `{}` (see `piko prop {0}`)",
+                sanitize(&wallpaper),
+                sanitize(name)
+            );
+        }
+        let shown: Vec<_> = properties
+            .iter()
+            .filter(|(key, _)| name.as_ref().is_none_or(|name| name == *key))
+            .map(|(key, property)| {
+                (key.as_str(), property, property.current(stored.and_then(|v| v.get(key))))
+            })
+            .collect();
+        if self.json {
+            let values: serde_json::Map<String, serde_json::Value> = shown
+                .iter()
+                .map(|(key, _, value)| Ok(((*key).to_owned(), serde_json::to_value(value)?)))
+                .collect::<anyhow::Result<_>>()?;
+            writeln!(
+                self.out,
+                "{}",
+                serde_json::json!({ "wallpaper": entry.id(), "properties": values })
+            )?;
+            return Ok(());
+        }
+        self.say(output::format_properties(&entry.manifest.name, &shown))
     }
 
     fn config_path(&mut self) -> anyhow::Result<()> {
@@ -459,6 +546,106 @@ mod tests {
         let out = h.run(false, Command::List).unwrap();
         assert!(out.starts_with("ID   NAME  TYPE"));
         assert_eq!(h.requests(), vec![Request::ListWallpapers]);
+    }
+
+    fn rain() -> WallpaperEntry {
+        let manifest = piko_core::Manifest::parse(
+            r##"
+spec = 1
+id = "piko.rain"
+name = "Rain"
+type = "shader"
+entry = "main.wgsl"
+
+[properties.speed]
+type = "slider"
+label = "Speed"
+min = 0.1
+max = 3.0
+default = 1.0
+
+[properties.tint]
+type = "color"
+label = "Tint"
+default = "#88AAFF"
+
+[properties.mode]
+type = "select"
+label = "Mode"
+options = ["drizzle", "storm"]
+default = "drizzle"
+"##,
+        )
+        .unwrap();
+        WallpaperEntry { manifest, dir: "C:/lib/piko.rain".into() }
+    }
+
+    fn prop(name: Option<&str>, value: Option<&str>, reset: bool) -> Command {
+        Command::Prop {
+            wallpaper: "piko.rain".into(),
+            name: name.map(Into::into),
+            value: value.map(Into::into),
+            reset,
+        }
+    }
+
+    #[test]
+    fn prop_lists_values_in_effect() {
+        let mut config = Config::default();
+        config.set_property(&rain().manifest, "speed", Some(&toml::Value::Float(2.5))).unwrap();
+        let responses =
+            vec![Response::Wallpapers(vec![rain()]), Response::Config(Box::new(config))];
+        let mut h = Harness::running(responses.clone());
+        let out = h.run(false, prop(None, None, false)).unwrap();
+        assert_eq!(
+            out,
+            "Rain
+
+\
+             NAME   VALUE    ALLOWED         LABEL
+\
+             mode   drizzle  drizzle, storm  Mode
+\
+             speed  2.5      0.1 to 3        Speed
+\
+             tint   #88aaff  #rrggbb         Tint
+"
+        );
+
+        let mut h = Harness::running(responses);
+        let out = h.run(true, prop(Some("speed"), None, false)).unwrap();
+        assert_eq!(out, "{\"properties\":{\"speed\":2.5},\"wallpaper\":\"piko.rain\"}\n");
+    }
+
+    #[test]
+    fn prop_checks_the_value_before_sending_it() {
+        let mut h = Harness::running(vec![Response::Wallpapers(vec![rain()]), Response::Ok]);
+        let out = h.run(false, prop(Some("speed"), Some("9"), false)).unwrap();
+        assert_eq!(out, "speed = 3\n");
+        assert_eq!(
+            h.requests()[1],
+            Request::SetProperty {
+                wallpaper: "piko.rain".into(),
+                name: "speed".into(),
+                value: Some(toml::Value::Float(3.0)),
+            }
+        );
+
+        let mut h = Harness::running(vec![Response::Wallpapers(vec![rain()])]);
+        let err = h.run(false, prop(Some("mode"), Some("hail"), false)).unwrap_err();
+        assert_eq!(
+            err.to_string(),
+            "`hail` is not a valid value for mode; expected drizzle, storm"
+        );
+        assert_eq!(h.requests().len(), 1);
+    }
+
+    #[test]
+    fn prop_reset_needs_no_lookup() {
+        let mut h = Harness::running(vec![Response::Ok]);
+        let out = h.run(false, prop(None, None, true)).unwrap();
+        assert_eq!(out, "piko.rain is back at its defaults.\n");
+        assert_eq!(h.requests(), vec![Request::ResetProperties { wallpaper: "piko.rain".into() }]);
     }
 
     #[test]

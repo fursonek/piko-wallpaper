@@ -2,7 +2,7 @@
 
 use std::fmt::Write as _;
 
-use piko_core::{WallpaperEntry, WallpaperKind};
+use piko_core::{Property, WallpaperEntry, WallpaperKind};
 use piko_ipc::{PlaybackState, Status};
 
 /// A plain text table with left-aligned columns separated by two spaces.
@@ -143,6 +143,44 @@ pub fn format_list(wallpapers: &[WallpaperEntry]) -> String {
     let count = wallpapers.len();
     let noun = if count == 1 { "wallpaper" } else { "wallpapers" };
     format!("{}\n{count} {noun}\n", table.render())
+}
+
+/// A property value the way it is typed on the command line.
+pub fn property_text(value: &toml::Value) -> String {
+    match value {
+        toml::Value::String(text) => text.clone(),
+        toml::Value::Boolean(on) => if *on { "on" } else { "off" }.into(),
+        toml::Value::Float(number) => number.to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// What a property accepts, for the table and for error messages.
+pub fn property_hint(property: &Property) -> String {
+    match property {
+        Property::Slider { min, max, .. } => format!("{min} to {max}"),
+        Property::Color { .. } => "#rrggbb".into(),
+        Property::Bool { .. } => "on, off".into(),
+        Property::Select { options, .. } => options.join(", "),
+        Property::Text { .. } => "text".into(),
+    }
+}
+
+/// `properties` are name, declaration and the value in effect.
+pub fn format_properties(wallpaper: &str, properties: &[(&str, &Property, toml::Value)]) -> String {
+    if properties.is_empty() {
+        return format!("{} has no properties.\n", sanitize(wallpaper));
+    }
+    let mut table = Table::new(&["NAME", "VALUE", "ALLOWED", "LABEL"]);
+    for (name, property, value) in properties {
+        table.row([
+            (*name).to_owned(),
+            property_text(value),
+            property_hint(property),
+            property.label().to_owned(),
+        ]);
+    }
+    format!("{}\n\n{}", sanitize(wallpaper), table.render())
 }
 
 /// "on all monitors" / "on monitor X".

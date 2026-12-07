@@ -209,6 +209,8 @@ piko status                         # engine state and monitors (ids come from h
 piko list                           # installed wallpapers
 piko pause | resume | toggle
 piko clock on | off | toggle
+piko prop piko.outrun               # the settings a wallpaper offers
+piko prop piko.outrun speed 1.5     # change one; --reset goes back to the default
 piko import a.png shaders/neon      # files or wallpaper folders
 piko remove local.waves
 piko config path | show

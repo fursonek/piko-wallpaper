@@ -92,6 +92,20 @@ pub enum Command {
         state: String,
     },
 
+    /// Show or change the settings a wallpaper offers, such as its speed or colours.
+    #[command(visible_alias = "props")]
+    Prop {
+        /// Wallpaper id.
+        wallpaper: String,
+        /// Property to change. Without it, the wallpaper's properties are listed.
+        name: Option<String>,
+        /// New value: a number, on or off, a #rrggbb colour, or one of the listed choices.
+        value: Option<String>,
+        /// Go back to the default, for one property or for all of them.
+        #[arg(long, conflicts_with = "value")]
+        reset: bool,
+    },
+
     /// Inspect the configuration.
     Config {
         #[command(subcommand)]

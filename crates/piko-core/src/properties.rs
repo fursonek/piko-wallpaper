@@ -114,11 +114,15 @@ impl Property {
         self.accept(&value)
     }
 
-    /// The value to use: the stored one when it fits the declaration, the default otherwise.
+    /// The value in effect, in the form it is stored in: the stored one when it fits the
+    /// declaration, the default otherwise.
+    pub fn current(&self, stored: Option<&toml::Value>) -> toml::Value {
+        stored.and_then(|value| self.accept(value)).unwrap_or_else(|| self.default_value())
+    }
+
+    /// The value in effect, typed (see [`Property::current`]).
     pub fn resolve(&self, stored: Option<&toml::Value>) -> PropertyValue {
-        let value =
-            stored.and_then(|value| self.accept(value)).unwrap_or_else(|| self.default_value());
-        match (self, value) {
+        match (self, self.current(stored)) {
             (Self::Slider { .. }, toml::Value::Float(number)) => PropertyValue::Number(number),
             (Self::Color { .. }, toml::Value::String(text)) => {
                 PropertyValue::Color(parse_color(&text).unwrap_or_default())
