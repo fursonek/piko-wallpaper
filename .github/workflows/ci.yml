@@ -80,7 +80,7 @@ jobs:
           echo "ui=$ui tauri=$tauri lock=$lock"
 
       # If package.json gains a "packageManager" field, drop `version` here.
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         if: steps.layout.outputs.ui == 'true'
         with:
           version: 11
