@@ -5,7 +5,7 @@ All notable changes to Piko Wallpaper are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Until 1.0, minor versions may break the wallpaper
 format and the IPC protocol.
 
-## [Unreleased]
+## [0.2.0] - 2026-12-07
 
 ### Added
 
@@ -74,4 +74,5 @@ The first version. Windows 10 and 11.
 - Scene, web and application wallpapers of Wallpaper Engine cannot be imported.
 - Web and scene wallpapers are defined in the format but not implemented.
 
+[0.2.0]: https://github.com/fursonek/piko-wallpaper/releases/tag/v0.2.0
 [0.1.0]: https://github.com/fursonek/piko-wallpaper/releases/tag/v0.1.0

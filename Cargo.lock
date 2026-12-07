@@ -1357,7 +1357,7 @@ dependencies = [
 
 [[package]]
 name = "piko-cli"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -1369,7 +1369,7 @@ dependencies = [
 
 [[package]]
 name = "piko-clock"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "image",
  "piko-core",
@@ -1380,7 +1380,7 @@ dependencies = [
 
 [[package]]
 name = "piko-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "directories",
@@ -1393,7 +1393,7 @@ dependencies = [
 
 [[package]]
 name = "piko-daemon"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "image",
@@ -1413,7 +1413,7 @@ dependencies = [
 
 [[package]]
 name = "piko-ipc"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "interprocess",
@@ -1426,7 +1426,7 @@ dependencies = [
 
 [[package]]
 name = "piko-platform"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "raw-window-handle",
  "thiserror",
@@ -1435,7 +1435,7 @@ dependencies = [
 
 [[package]]
 name = "piko-render"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "bytemuck",
@@ -1451,7 +1451,7 @@ dependencies = [
 
 [[package]]
 name = "piko-rules"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "piko-core",
  "serde",
@@ -1461,7 +1461,7 @@ dependencies = [
 
 [[package]]
 name = "piko-video"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "piko-core",
  "thiserror",
