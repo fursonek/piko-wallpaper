@@ -1,9 +1,26 @@
+<div align="center">
+
+<img src="apps/desktop/app-icon.svg" width="112" alt="">
+
 # Piko Wallpaper
 
-Live wallpapers for Windows. Shaders, videos and plain images on your desktop, behind the
-icons. Free and open source.
+**Live wallpapers for Windows, without the weight.**<br>
+Shaders, videos and images behind your desktop icons. Free and open source.
 
-![The library, with the monitors on top](docs/images/library.webp)
+[![CI](https://github.com/fursonek/piko-wallpaper/actions/workflows/ci.yml/badge.svg)](https://github.com/fursonek/piko-wallpaper/actions/workflows/ci.yml)
+![License: GPL-3.0-or-later](https://img.shields.io/badge/license-GPL--3.0--or--later-6672f5)
+![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-6672f5)
+![Engine written in Rust](https://img.shields.io/badge/engine-Rust-6672f5)
+
+[Install](#install) · [Features](#features) · [Piko and Wallpaper Engine](#piko-and-wallpaper-engine) · [Command line](#command-line) · [Roadmap](#roadmap)
+
+<br>
+
+<img src="docs/images/library.webp" width="880" alt="The library, with the monitors on top">
+
+</div>
+
+<br>
 
 I wanted animated wallpapers without Steam, without a store account and without something
 sitting in the background chewing on my GPU while I play a game. So I wrote a small engine in
@@ -17,23 +34,121 @@ which turns out to be most of the time.
 
 ## Features
 
-- Shader (WGSL), video and image wallpapers, with a different one on each monitor if you like
-- 18 shader wallpapers included, all rendered live on the GPU
-- A Discover tab to search video and still wallpapers from a few online sources and add them
-  with one click
-- A clock drawn on the wallpaper itself, behind the icons, in any installed font, with your
-  own colours, size, shadow, date format and position
-- Pauses on its own when a fullscreen game or a maximized window covers the screen, on
-  battery, when the PC is locked, or while apps you pick are running
-- Drag and drop everywhere: drop files on the window to import them, drag a wallpaper onto a
-  monitor to set it
-- Frame-rate limits
-- A `piko` command line that can do everything the app does
-- English and Polish
-- An open wallpaper format: a folder with a `wallpaper.toml`, documented in
-  [`spec/wallpaper-format.md`](spec/wallpaper-format.md)
+<table>
+<tr>
+<td width="33%" valign="top">
+<img src="docs/images/icons/sparkles.svg" width="24" height="24" alt=""><br>
+<b>Shaders, video, images</b><br>
+WGSL shaders rendered live on the GPU, videos decoded in hardware, and plain pictures that
+cost nothing once they are drawn.
+</td>
+<td width="33%" valign="top">
+<img src="docs/images/icons/circle-pause.svg" width="24" height="24" alt=""><br>
+<b>Pauses when you can't see it</b><br>
+A fullscreen game, a maximized window, a locked PC, a laptop on battery, or any app you pick.
+A hidden wallpaper does no GPU work at all.
+</td>
+<td width="33%" valign="top">
+<img src="docs/images/icons/monitor.svg" width="24" height="24" alt=""><br>
+<b>Every monitor on its own</b><br>
+A different wallpaper and scaling per display, laid out in the app the way they sit on your
+desk.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/images/icons/compass.svg" width="24" height="24" alt=""><br>
+<b>Discover</b><br>
+Search a few online sources from inside the app and add what you like with one click. It also
+picks up the videos Wallpaper Engine already downloaded.
+</td>
+<td valign="top">
+<img src="docs/images/icons/clock.svg" width="24" height="24" alt=""><br>
+<b>A clock on the desktop</b><br>
+Drawn on the wallpaper, behind the icons, in any installed font. Colour, size, shadow, date
+format and position are yours to set.
+</td>
+<td valign="top">
+<img src="docs/images/icons/hand-grab.svg" width="24" height="24" alt=""><br>
+<b>Drag and drop</b><br>
+Drop files on the window to import them. Drag a wallpaper onto a monitor to set it.
+</td>
+</tr>
+<tr>
+<td valign="top">
+<img src="docs/images/icons/terminal.svg" width="24" height="24" alt=""><br>
+<b>A real command line</b><br>
+<code>piko</code> does everything the app does, with <code>--json</code> output for
+scripts.
+</td>
+<td valign="top">
+<img src="docs/images/icons/package-open.svg" width="24" height="24" alt=""><br>
+<b>An open format</b><br>
+A wallpaper is a folder with a <code>wallpaper.toml</code>. The
+<a href="spec/wallpaper-format.md">spec</a> is in this repository and is not GPL.
+</td>
+<td valign="top">
+<img src="docs/images/icons/shield-check.svg" width="24" height="24" alt=""><br>
+<b>Wallpapers are data</b><br>
+A package can't run native code. The engine treats everything in it as untrusted and never
+touches the network.
+</td>
+</tr>
+</table>
 
-![A wallpaper's details](docs/images/details.webp)
+Also: frame-rate limits, start with Windows, light and dark themes, English and Polish.
+
+### 18 wallpapers in the box
+
+All of them are shaders, a few kilobytes each, and all of them are in
+[`examples/wallpapers`](examples/wallpapers) for you to read and change.
+
+<img src="docs/images/wallpapers.webp" alt="The bundled wallpapers">
+
+### A closer look
+
+<table>
+<tr>
+<td width="50%"><img src="docs/images/details.webp" alt="A wallpaper's details"></td>
+<td width="50%"><img src="docs/images/clock.webp" alt="The clock settings"></td>
+</tr>
+<tr>
+<td align="center"><sub>Details of a wallpaper, and which display it goes on</sub></td>
+<td align="center"><sub>The clock, with a live preview</sub></td>
+</tr>
+</table>
+
+## Piko and Wallpaper Engine
+
+Wallpaper Engine is the reason most people know live wallpapers exist, and it does far more
+than Piko does today. Piko is for people who want the simple part of that, for free, in the
+open, and light. This is how the two differ right now.
+
+| | Piko Wallpaper | Wallpaper Engine |
+|---|---|---|
+| Price | Free | Paid |
+| Source code | Open, GPL-3.0-or-later | Closed |
+| How you get it | An installer from this page, no account | Steam, with a Steam account |
+| Wallpaper format | Open and documented: a folder with a TOML file | Its own format, made in its editor |
+| Native code in wallpapers | Never. Packages are data only | Application wallpapers can run programs |
+| Scripting | A CLI that covers everything, with JSON output | Command-line switches |
+
+And where Wallpaper Engine is ahead:
+
+| | Piko Wallpaper | Wallpaper Engine |
+|---|---|---|
+| Wallpapers to pick from | 18 bundled, plus a few online sources | The Steam Workshop |
+| Scene wallpapers and an editor | Not yet | Yes |
+| Web wallpapers | Planned | Yes |
+| Audio-reactive wallpapers | Planned | Yes |
+| Playlists | Planned | Yes |
+| Platforms | Windows now, Linux and macOS later | Windows, with an Android companion |
+
+If you already own Wallpaper Engine, you don't have to choose: Discover reads the video
+wallpapers Steam has already downloaded for it and imports them from disk.
+
+I haven't measured the two side by side yet, so there is no performance claim in that table.
+Piko's own numbers are [further down](#how-light-is-it).
 
 ## Install
 
@@ -224,6 +339,8 @@ The app, the engine and the CLI are [GPL-3.0-or-later](LICENSE).
 The wallpaper format spec (`spec/`) and the example wallpapers (`examples/`) are under
 [MIT](spec/LICENSE-MIT) or [Apache-2.0](spec/LICENSE-APACHE), your choice, so anything you
 build on the format doesn't have to be GPL.
+
+The icons in this README come from [Lucide](https://lucide.dev), under the ISC license.
 
 Piko Wallpaper is an independent project and has nothing to do with Wallpaper Engine or its
 developers. "Wallpaper Engine" is a trademark of its owner.
