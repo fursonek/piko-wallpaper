@@ -11,6 +11,7 @@ license = "GPL-3.0-or-later"
 repository = "https://github.com/fursonek/piko-wallpaper"
 
 [workspace.dependencies]
+piko-audio = { path = "crates/piko-audio" }
 piko-clock = { path = "crates/piko-clock" }
 piko-core = { path = "crates/piko-core" }
 piko-ipc = { path = "crates/piko-ipc" }
