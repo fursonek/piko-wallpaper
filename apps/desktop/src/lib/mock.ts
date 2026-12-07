@@ -239,6 +239,57 @@ export async function mockInvoke(command: string, args: Record<string, unknown>)
       config = { ...config, general: clone(next.general), playback: clone(next.playback) };
       return null;
     }
+    case 'online_search': {
+      const { source, text, cursor } = args.query as { source: string; text: string; cursor: string | null };
+      await delay(500);
+      const page = Number(cursor ?? '0');
+      const palette = [
+        ['#0b1026', '#1f6f78', '#7ee8a2'],
+        ['#1a0b2e', '#7a2c5a', '#ffb37a'],
+        ['#061a2b', '#14506e', '#8fd3ff'],
+        ['#231405', '#8a4b12', '#ffd27a'],
+      ];
+      const names = ['Rainy Street', 'Neon Skyline', 'Quiet Forest', 'Ocean Dawn', 'Night Drive', 'Snowy Peaks', 'City Lights', 'Deep Space'];
+      const items = names
+        .filter((name) => !text || name.toLowerCase().includes(text.toLowerCase()))
+        .map((name, index) => {
+          const colors = palette[(index + page) % palette.length];
+          const slug = `${name.toLowerCase().replace(/ /g, '-')}-${page}`;
+          return {
+            source,
+            wallpaper_id: `${source === 'wallpaper-engine' ? 'we' : source}.${slug}`,
+            title: page ? `${name} ${page + 1}` : name,
+            author: source === 'pexels' || source === 'pixabay' ? 'Jane Doe' : null,
+            kind: source === 'wallhaven' ? 'image' : 'video',
+            thumb: svg(colors[0], colors[1], colors[2]),
+            thumb_is_file: false,
+            preview_video: null,
+            page: 'https://example.com/',
+            license: null,
+            tags: [],
+            variants: [
+              { label: 'Full HD', url: 'https://example.com/hd', width: 1920, height: 1080 },
+              ...(index % 2 ? [] : [{ label: '4K', url: 'https://example.com/4k', width: 3840, height: 2160 }]),
+            ],
+            default_variant: 0,
+          };
+        });
+      return { items, next: page < 2 && items.length ? String(page + 1) : null, unsupported: source === 'wallpaper-engine' ? 7 : 0 };
+    }
+    case 'online_add': {
+      const item = args.item as { wallpaper_id: string; title: string; kind: WallpaperKind; thumb: string };
+      for (let step = 1; step <= 8; step++) {
+        await delay(150);
+        window.dispatchEvent(new CustomEvent('online-progress', { detail: { id: item.wallpaper_id, received: step, total: 8 } }));
+      }
+      const existing = wallpapers.find((w) => w.manifest.id === item.wallpaper_id);
+      if (existing) return clone(existing);
+      const created = entry(item.wallpaper_id, item.title, item.kind, 'preview.svg', {}, item.thumb);
+      wallpapers = [...wallpapers, created].sort((a, b) =>
+        a.manifest.name.toLowerCase().localeCompare(b.manifest.name.toLowerCase()),
+      );
+      return clone(created);
+    }
     case 'set_fit': {
       const { fit, monitor } = args as { fit: Config['monitors'][string]['fit']; monitor: string | null };
       const key = monitor ?? ALL_MONITORS;

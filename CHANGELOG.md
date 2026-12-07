@@ -26,6 +26,10 @@ The first version. Windows 10 and 11.
 - The desktop app: library with search and type filters, a to-scale view of the displays,
   drag a wallpaper onto a display, import by dropping files, settings, light and dark themes,
   Acrylic, Mica or solid window backdrop, English and Polish.
+- Discover: search wallpapers on MotionBGs, Wallhaven, Pexels and Pixabay from inside the app
+  and add them to the library, with previews on hover and download progress. Pexels and
+  Pixabay use the user's own free API key.
+- Import of video wallpapers that Wallpaper Engine already downloaded from the Steam Workshop.
 - The `piko` command line, with `--json` output for scripting.
 - A notification-area icon to open the app, pause and quit.
 - Start with Windows (off by default).
@@ -37,6 +41,10 @@ The first version. Windows 10 and 11.
 - Looping video has a brief hitch (about two frames) at the loop point.
 - No HDR output; HDR videos are tone-mapped by the system decoder.
 - Wallpaper properties declared in a manifest are parsed but cannot be changed in the app yet.
+- Discover reads MotionBGs from its web pages, which may stop working when the site changes.
+  The Pexels and Pixabay sources follow the services' documented APIs but have not been run
+  against the live services yet.
+- Scene, web and application wallpapers of Wallpaper Engine cannot be imported.
 - Web and scene wallpapers are defined in the format but not implemented.
 
 [0.1.0]: https://github.com/fursonek/piko-wallpaper/releases/tag/v0.1.0

@@ -49,6 +49,9 @@ Useful while developing:
   without touching its data.
 - `cargo run -p piko-render --example render_previews -- examples/wallpapers sheet.png`
   renders every bundled shader into one contact sheet: the quickest way to check a new one.
+- `cargo run --example online_probe -- motionbgs rain` (from `apps/desktop/src-tauri`) runs a
+  live search against one Discover source, to check that it still answers the way the code
+  expects.
 
 ## Crate map
 

@@ -46,6 +46,8 @@ pnpm tauri build                        # the installer (NSIS), with the engine 
 | `src/lib/api.ts` | Typed command wrappers; dev-only browser mock fallback (`mock.ts`) |
 | `src/lib/app.svelte.ts` | App state: connection, status polling, library, config saving |
 | `src/lib/i18n.svelte.ts` | English and Polish dictionaries |
-| `src/lib/components/` | Views (Library, Settings) and widgets |
+| `src-tauri/src/online/` | Discover: search and download from the online sources |
+| `src/lib/discover.svelte.ts` | Discover state: queries, results, downloads |
+| `src/lib/components/` | Views (Library, Discover, Settings) and widgets |
 
 The icon is generated from `app-icon.svg` with `pnpm tauri icon app-icon.svg`.

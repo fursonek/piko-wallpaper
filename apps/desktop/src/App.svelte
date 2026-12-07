@@ -5,6 +5,7 @@
   import { app } from './lib/app.svelte';
   import DropOverlay from './lib/components/DropOverlay.svelte';
   import Sidebar from './lib/components/Sidebar.svelte';
+  import DiscoverView from './lib/components/DiscoverView.svelte';
   import LibraryView from './lib/components/LibraryView.svelte';
   import SettingsView from './lib/components/SettingsView.svelte';
   import Toasts from './lib/components/Toasts.svelte';
@@ -81,6 +82,8 @@
         >
           {#if app.view === 'library'}
             <LibraryView />
+          {:else if app.view === 'discover'}
+            <DiscoverView />
           {:else}
             <SettingsView />
           {/if}

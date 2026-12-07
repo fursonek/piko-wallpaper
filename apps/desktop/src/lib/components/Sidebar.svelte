@@ -4,7 +4,7 @@
   drags the window.
 -->
 <script lang="ts">
-  import { Film, Image, LayoutGrid, LoaderCircle, Pause, Play, Power, Settings, Sparkles } from '@lucide/svelte';
+  import { Compass, Film, Image, LayoutGrid, LoaderCircle, Pause, Play, Power, Settings, Sparkles } from '@lucide/svelte';
   import type { Component } from 'svelte';
   import { app } from '../app.svelte';
   import { t } from '../i18n.svelte';
@@ -42,6 +42,13 @@
     })),
   ]);
 
+  const discoverItem = $derived<Item>({
+    key: 'discover',
+    label: t('nav.discover'),
+    icon: Compass,
+    go: () => (app.view = 'discover'),
+  });
+
   const settingsItem = $derived<Item>({
     key: 'settings',
     label: t('nav.settings'),
@@ -49,7 +56,7 @@
     go: () => (app.view = 'settings'),
   });
 
-  const activeKey = $derived(app.view === 'settings' ? 'settings' : `library:${app.kindFilter}`);
+  const activeKey = $derived(app.view === 'library' ? `library:${app.kindFilter}` : app.view);
   const paused = $derived(app.status?.paused ?? false);
 
   function show(kind: WallpaperKind | 'all') {
@@ -120,6 +127,9 @@
     {#each libraryItems as item (item.key)}
       {@render navItem(item)}
     {/each}
+
+    <div class="mx-1 my-1.5 h-px shrink-0 bg-line"></div>
+    {@render navItem(discoverItem)}
 
     <div class="min-h-4 flex-1" data-tauri-drag-region></div>
 

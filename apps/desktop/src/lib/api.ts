@@ -5,7 +5,18 @@
 // so the UI can be designed and tested without the native shell.
 
 import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
-import type { Config, FitMode, ImportOutcome, Status, WallpaperEntry } from './types';
+import { listen } from '@tauri-apps/api/event';
+import type {
+  Config,
+  DownloadProgress,
+  FitMode,
+  ImportOutcome,
+  OnlineItem,
+  OnlinePage,
+  OnlineQuery,
+  Status,
+  WallpaperEntry,
+} from './types';
 
 export const inTauri = isTauri();
 
@@ -38,9 +49,30 @@ export const api = {
     call<void>('update_settings', { general, playback }),
   /** `monitor: null` changes every monitor. */
   setFit: (fit: FitMode, monitor: string | null) => call<void>('set_fit', { fit, monitor }),
+  /** Searches one source of wallpapers. */
+  onlineSearch: (query: OnlineQuery) => call<OnlinePage>('online_search', { query }),
+  /** Downloads a search result and adds it to the library. */
+  onlineAdd: (item: OnlineItem, variant: number) => call<WallpaperEntry>('online_add', { item, variant }),
+  /** Opens an `https` address in the user's browser. */
+  openExternal: (url: string): Promise<void> => {
+    if (inTauri) return invoke<void>('open_external', { url });
+    window.open(url, '_blank', 'noopener');
+    return Promise.resolve();
+  },
   /** Starts the daemon if needed; resolves `true` when it had to be started. */
   ensureDaemon: () => call<boolean>('ensure_daemon'),
 };
+
+/** Calls `handler` with the progress of every download. Returns a function that stops it. */
+export function onDownloadProgress(handler: (progress: DownloadProgress) => void): () => void {
+  if (inTauri) {
+    const unlisten = listen<DownloadProgress>('online-progress', (event) => handler(event.payload));
+    return () => void unlisten.then((stop) => stop());
+  }
+  const listener = (event: Event) => handler((event as CustomEvent<DownloadProgress>).detail);
+  window.addEventListener('online-progress', listener);
+  return () => window.removeEventListener('online-progress', listener);
+}
 
 /** URL the webview can load for an absolute file path (Tauri asset protocol). */
 export function fileSrc(path: string): string {

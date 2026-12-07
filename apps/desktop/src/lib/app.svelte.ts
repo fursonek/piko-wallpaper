@@ -14,7 +14,7 @@ import {
 } from './types';
 
 export type Connection = 'connecting' | 'connected' | 'starting' | 'disconnected';
-export type View = 'library' | 'settings';
+export type View = 'library' | 'discover' | 'settings';
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 const POLL_MS = 1000;

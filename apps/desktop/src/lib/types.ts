@@ -157,3 +157,56 @@ export interface ImportOutcome {
   wallpaper: WallpaperEntry | null;
   error: string | null;
 }
+
+// ---------------------------------------------------------------- online sources (src-tauri/src/online)
+
+/** `online::Source`, `rename_all = "kebab-case"`. */
+export type OnlineSource = 'motionbgs' | 'wallhaven' | 'pexels' | 'pixabay' | 'wallpaper-engine';
+
+export interface OnlineVariant {
+  label: string;
+  url: string;
+  width: number | null;
+  height: number | null;
+}
+
+/** `online::Item`: one search result. */
+export interface OnlineItem {
+  source: OnlineSource;
+  /** Id the wallpaper gets in the library. */
+  wallpaper_id: string;
+  title: string;
+  author: string | null;
+  kind: 'video' | 'image';
+  /** A URL, or a file path when `thumb_is_file`. */
+  thumb: string;
+  thumb_is_file: boolean;
+  preview_video: string | null;
+  page: string | null;
+  license: string | null;
+  tags: string[];
+  variants: OnlineVariant[];
+  default_variant: number;
+}
+
+export interface OnlinePage {
+  items: OnlineItem[];
+  /** Cursor of the next page, `null` on the last one. */
+  next: string | null;
+  /** Items left out because their type cannot be played yet. */
+  unsupported: number;
+}
+
+export interface OnlineQuery {
+  source: OnlineSource;
+  text: string;
+  cursor: string | null;
+  key: string | null;
+}
+
+/** Payload of the `online-progress` event. */
+export interface DownloadProgress {
+  id: string;
+  received: number;
+  total: number | null;
+}
