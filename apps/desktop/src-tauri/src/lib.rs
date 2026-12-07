@@ -6,7 +6,7 @@ pub mod online;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use piko_core::config::{General, Playback};
+use piko_core::config::{Clock, General, Playback};
 use piko_core::{Config, FitMode, WallpaperEntry};
 use piko_ipc::{Request, Response, Status};
 use serde::Serialize;
@@ -169,6 +169,20 @@ async fn set_fit(
     blocking(&daemon, move |d| expect_ok(d.call(Request::SetFit { fit, monitor })?)).await
 }
 
+#[tauri::command]
+async fn set_clock(daemon: State<'_, Shared>, clock: Clock) -> CmdResult<()> {
+    blocking(&daemon, move |d| expect_ok(d.call(Request::SetClock { clock })?)).await
+}
+
+/// Installed fonts the clock can be drawn in.
+#[tauri::command]
+async fn list_fonts() -> CmdResult<Vec<String>> {
+    tauri::async_runtime::spawn_blocking(piko_clock::font_families)
+        .await
+        .map_err(|err| err.to_string())?
+        .map_err(|err| err.to_string())
+}
+
 /// Searches one source of wallpapers.
 #[tauri::command]
 async fn online_search(
@@ -308,6 +322,8 @@ pub fn run() {
             set_config,
             update_settings,
             set_fit,
+            set_clock,
+            list_fonts,
             online_search,
             online_add,
             open_external,

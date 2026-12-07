@@ -7,6 +7,7 @@
 import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type {
+  Clock,
   Config,
   DownloadProgress,
   FitMode,
@@ -49,6 +50,9 @@ export const api = {
     call<void>('update_settings', { general, playback }),
   /** `monitor: null` changes every monitor. */
   setFit: (fit: FitMode, monitor: string | null) => call<void>('set_fit', { fit, monitor }),
+  setClock: (clock: Clock) => call<void>('set_clock', { clock }),
+  /** Names of the installed fonts the clock can use. */
+  listFonts: () => call<string[]>('list_fonts'),
   /** Searches one source of wallpapers. */
   onlineSearch: (query: OnlineQuery) => call<OnlinePage>('online_search', { query }),
   /** Downloads a search result and adds it to the library. */

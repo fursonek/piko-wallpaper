@@ -89,9 +89,81 @@ export interface MonitorConfig {
   properties: Record<string, TomlValue>;
 }
 
+/** `ClockPosition`, `rename_all = "kebab-case"`. */
+export type ClockPosition =
+  | 'top-left'
+  | 'top'
+  | 'top-right'
+  | 'left'
+  | 'center'
+  | 'right'
+  | 'bottom-left'
+  | 'bottom'
+  | 'bottom-right';
+
+/** Row by row, as on a monitor. */
+export const CLOCK_POSITIONS: readonly ClockPosition[] = [
+  'top-left',
+  'top',
+  'top-right',
+  'left',
+  'center',
+  'right',
+  'bottom-left',
+  'bottom',
+  'bottom-right',
+];
+
+export type ClockStyle = 'modern' | 'thin' | 'serif' | 'mono';
+export type ClockDate = 'long' | 'short' | 'numeric' | 'custom';
+export type ClockHours = 'system' | '24' | '12';
+export type ClockMonitors = 'all' | 'primary';
+
+/** `Clock`: the clock drawn over the wallpaper. */
+export interface Clock {
+  enabled: boolean;
+  position: ClockPosition;
+  /** Percent of the monitor the clock is moved by, right and down; `-50..=50`. */
+  offset_x: number;
+  offset_y: number;
+  /** Typeface while `font` is empty, and its weights while `weight` is `0`. */
+  style: ClockStyle;
+  /** Family name of an installed font, or empty. */
+  font: string;
+  /** `100..=900`, or `0` for the weight of `style`. */
+  weight: number;
+  italic: boolean;
+  /** `1` is the regular size; `0.3..=3`. */
+  size: number;
+  /** Extra space between characters of the time, in ems. */
+  spacing: number;
+  /** `#rrggbb` */
+  color: string;
+  /** `0..=1` */
+  shadow: number;
+  /** Opacity of the dark panel behind the clock, `0..=0.9`. */
+  backdrop: number;
+  hours: ClockHours;
+  seconds: boolean;
+  date: boolean;
+  date_format: ClockDate;
+  /** Windows date picture (`dddd, d MMMM yyyy`), used by the `custom` format. */
+  date_pattern: string;
+  /** `0.5..=3` */
+  date_size: number;
+  /** `#rrggbb`, or empty for the colour of the time. */
+  date_color: string;
+  date_above: boolean;
+  date_uppercase: boolean;
+  /** `0.2..=1.0` */
+  opacity: number;
+  monitors: ClockMonitors;
+}
+
 export interface Config {
   general: General;
   playback: Playback;
+  clock: Clock;
   /** Keyed by stable monitor id; `"*"` ({@link ALL_MONITORS}) is the default entry. */
   monitors: Record<string, MonitorConfig>;
 }

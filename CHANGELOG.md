@@ -30,6 +30,11 @@ The first version. Windows 10 and 11.
   and add them to the library, with previews on hover and download progress. Pexels and
   Pixabay use the user's own free API key.
 - Import of video wallpapers that Wallpaper Engine already downloaded from the Steam Workshop.
+- A clock drawn over the wallpaper, behind the desktop icons. It can use any installed font,
+  weight and colour, with adjustable size, letter spacing, shadow and an optional dark panel
+  behind it; nine positions with fine offsets; optional seconds; a long, short, numeric or
+  custom date above or below the time; the region's time format or a fixed 12/24-hour one.
+  It works with or without a wallpaper set.
 - The `piko` command line, with `--json` output for scripting.
 - A notification-area icon to open the app, pause and quit.
 - Start with Windows (off by default).

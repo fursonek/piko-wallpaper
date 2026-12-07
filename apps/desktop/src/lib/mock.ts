@@ -1,6 +1,7 @@
 // Dev-only in-memory stand-in for the daemon, used when the UI runs in a plain browser.
 // Mirrors crates/piko-ipc/examples/mock_daemon.rs. Never bundled into production builds.
 
+import { DEFAULT_CLOCK } from './clock';
 import {
   ALL_MONITORS,
   PROTOCOL_VERSION,
@@ -99,6 +100,7 @@ const monitors: Omit<MonitorStatus, 'wallpaper' | 'state' | 'fit'>[] = [
 
 let config: Config = {
   general: { language: 'system', autostart: false },
+  clock: { ...DEFAULT_CLOCK },
   playback: {
     fps_limit: 60,
     throttled_fps: 15,
@@ -239,6 +241,11 @@ export async function mockInvoke(command: string, args: Record<string, unknown>)
       config = { ...config, general: clone(next.general), playback: clone(next.playback) };
       return null;
     }
+    case 'list_fonts':
+      return ['Arial', 'Bahnschrift', 'Cascadia Mono', 'Consolas', 'Georgia', 'Impact', 'Segoe Script', 'Segoe UI', 'Times New Roman', 'Verdana'];
+    case 'set_clock':
+      config = { ...config, clock: clone(args.clock as Config['clock']) };
+      return null;
     case 'online_search': {
       const { source, text, cursor } = args.query as { source: string; text: string; cursor: string | null };
       await delay(500);

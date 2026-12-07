@@ -5,6 +5,7 @@ import { i18n, resolveLanguage, t, tn } from './i18n.svelte';
 import { dismiss, toast, updateToast } from './toasts.svelte';
 import {
   PROTOCOL_VERSION,
+  type Clock,
   type Config,
   type MonitorStatus,
   type Status,
@@ -19,6 +20,8 @@ export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 const POLL_MS = 1000;
 const SAVE_DEBOUNCE_MS = 400;
+/** Short, so the clock on the desktop follows the controls almost live. */
+const CLOCK_DEBOUNCE_MS = 120;
 
 class AppState {
   connection = $state<Connection>('connecting');
@@ -45,6 +48,7 @@ class AppState {
   /** Last configuration the engine accepted, for rollback. */
   #savedConfig: Config | null = null;
   #saveTimer: ReturnType<typeof setTimeout> | null = null;
+  #clockTimer: ReturnType<typeof setTimeout> | null = null;
 
   /** Called once on startup: connect, start the engine if needed, begin polling. */
   async init() {
@@ -246,6 +250,30 @@ class AppState {
     this.saveState = 'saving';
     if (this.#saveTimer) clearTimeout(this.#saveTimer);
     this.#saveTimer = setTimeout(() => void this.#save(), SAVE_DEBOUNCE_MS);
+  }
+
+  /** Changes the clock over the wallpaper; applied on the desktop right away. */
+  updateClock(mutate: (clock: Clock) => void) {
+    if (!this.config) return;
+    mutate(this.config.clock);
+    this.saveState = 'saving';
+    if (this.#clockTimer) clearTimeout(this.#clockTimer);
+    this.#clockTimer = setTimeout(() => void this.#saveClock(), CLOCK_DEBOUNCE_MS);
+  }
+
+  async #saveClock() {
+    this.#clockTimer = null;
+    if (!this.config) return;
+    const clock = $state.snapshot(this.config.clock as unknown) as Clock;
+    try {
+      await api.setClock(clock);
+      if (this.#savedConfig) this.#savedConfig.clock = clock;
+      if (!this.#clockTimer && !this.#saveTimer) this.saveState = 'saved';
+    } catch (error) {
+      if (this.#savedConfig) this.config.clock = structuredClone(this.#savedConfig.clock);
+      this.saveState = 'error';
+      toast('error', t('settings.saveFailed', { error: errorMessage(error) }));
+    }
   }
 
   async #save() {

@@ -5,6 +5,7 @@
   import { inTauri } from '../api';
   import { setBackdrop, setTheme, theme, type Backdrop, type ThemePreference } from '../theme.svelte';
   import type { Playback, RuleAction } from '../types';
+  import ClockSettings from './ClockSettings.svelte';
   import EngineOffline from './EngineOffline.svelte';
   import Segmented from './Segmented.svelte';
   import Switch from './Switch.svelte';
@@ -155,6 +156,8 @@
         {/if}
       </div>
     {:else}
+      <ClockSettings clock={config.clock} />
+
       <section class="flex flex-col gap-2">
         <h2 class="label-caps px-1">{t('settings.performance')}</h2>
         <div class="card divide-y divide-line">

@@ -26,6 +26,7 @@ tauri-build = { version = "2.8", features = [] }
 [dependencies]
 piko-core = { path = "../../../crates/piko-core" }
 piko-ipc = { path = "../../../crates/piko-ipc" }
+piko-clock = { path = "../../../crates/piko-clock" }
 tauri = { version = "2.13", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2.9"
 tauri-plugin-single-instance = "2.5"
