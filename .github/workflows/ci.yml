@@ -43,11 +43,17 @@ jobs:
   deny:
     name: Licences and advisories
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The app is its own workspace with its own lockfile, so it is checked separately.
+        manifest: [Cargo.toml, apps/desktop/src-tauri/Cargo.toml]
     steps:
       - uses: actions/checkout@v5
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
+          manifest-path: ${{ matrix.manifest }}
           arguments: --all-features
 
   desktop:
