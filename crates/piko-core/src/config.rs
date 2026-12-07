@@ -88,6 +88,212 @@ impl Default for Playback {
     }
 }
 
+/// Where the clock sits on the monitor.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "kebab-case")]
+pub enum ClockPosition {
+    TopLeft,
+    #[default]
+    Top,
+    TopRight,
+    Left,
+    Center,
+    Right,
+    BottomLeft,
+    Bottom,
+    BottomRight,
+}
+
+/// Typeface of the clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ClockStyle {
+    /// Semibold sans-serif.
+    #[default]
+    Modern,
+    /// Light sans-serif.
+    Thin,
+    Serif,
+    Mono,
+}
+
+/// How the date under the time is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ClockDate {
+    /// "Thursday, 3 December".
+    #[default]
+    Long,
+    /// "Thu, 3 Dec".
+    Short,
+    /// The short date of the regional settings, e.g. "03.12.2026".
+    Numeric,
+    /// [`Clock::date_pattern`].
+    Custom,
+}
+
+/// 12 or 24 hour time.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+pub enum ClockHours {
+    /// Whatever the user's regional settings say.
+    #[default]
+    #[serde(rename = "system")]
+    System,
+    #[serde(rename = "24")]
+    H24,
+    #[serde(rename = "12")]
+    H12,
+}
+
+/// Which monitors show the clock.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ClockMonitors {
+    All,
+    #[default]
+    Primary,
+}
+
+/// A clock drawn over the wallpaper, behind the desktop icons.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Clock {
+    pub enabled: bool,
+    pub position: ClockPosition,
+    /// Moves the clock away from `position`, in percent of the monitor: right and down.
+    pub offset_x: f32,
+    pub offset_y: f32,
+    /// The typeface used while `font` is empty, and the weights while `weight` is `0`.
+    pub style: ClockStyle,
+    /// Family name of an installed font; empty for the one of `style`.
+    pub font: String,
+    /// `100..=900`, or `0` for the weight of `style`.
+    pub weight: u16,
+    pub italic: bool,
+    /// `1.0` is the regular size; `0.3..=3.0`. Also reads the old `"small"`/`"medium"`/`"large"`.
+    #[serde(deserialize_with = "clock_size")]
+    pub size: f32,
+    /// Extra space between the characters of the time, in ems; `-0.05..=0.4`.
+    pub spacing: f32,
+    /// `#rrggbb`.
+    pub color: String,
+    /// Strength of the drop shadow, `0.0..=1.0`.
+    pub shadow: f32,
+    /// Opacity of a dark rounded panel behind the clock, `0.0..=0.9`.
+    pub backdrop: f32,
+    pub hours: ClockHours,
+    pub seconds: bool,
+    /// Show the date next to the time.
+    pub date: bool,
+    pub date_format: ClockDate,
+    /// A Windows date picture such as `dddd, d MMMM yyyy`, for [`ClockDate::Custom`].
+    pub date_pattern: String,
+    /// Size of the date relative to its regular size, `0.5..=3.0`.
+    pub date_size: f32,
+    /// `#rrggbb`; empty for the colour of the time.
+    pub date_color: String,
+    pub date_above: bool,
+    pub date_uppercase: bool,
+    /// `0.2..=1.0`.
+    pub opacity: f32,
+    pub monitors: ClockMonitors,
+}
+
+impl Default for Clock {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            position: ClockPosition::default(),
+            offset_x: 0.0,
+            offset_y: 0.0,
+            style: ClockStyle::default(),
+            font: String::new(),
+            weight: 0,
+            italic: false,
+            size: 1.0,
+            spacing: 0.0,
+            color: "#ffffff".into(),
+            shadow: 0.5,
+            backdrop: 0.0,
+            hours: ClockHours::default(),
+            seconds: false,
+            date: true,
+            date_format: ClockDate::default(),
+            date_pattern: String::new(),
+            date_size: 1.0,
+            date_color: String::new(),
+            date_above: false,
+            date_uppercase: false,
+            opacity: 1.0,
+            monitors: ClockMonitors::default(),
+        }
+    }
+}
+
+fn clock_size<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<f32, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Size {
+        Scale(f32),
+        Name(String),
+    }
+    Ok(match Size::deserialize(deserializer)? {
+        Size::Scale(scale) => scale,
+        Size::Name(name) => match name.as_str() {
+            "small" => 0.7,
+            "large" => 1.45,
+            _ => 1.0,
+        },
+    })
+}
+
+/// Parses `#rrggbb` (or `#rgb`) into red, green and blue.
+pub fn parse_color(text: &str) -> Option<[u8; 3]> {
+    let hex = text.trim().strip_prefix('#')?;
+    if !hex.is_ascii() {
+        return None;
+    }
+    let channel = |range: std::ops::Range<usize>| u8::from_str_radix(&hex[range], 16).ok();
+    match hex.len() {
+        6 => Some([channel(0..2)?, channel(2..4)?, channel(4..6)?]),
+        3 => {
+            let wide = |i: usize| channel(i..i + 1).map(|v| v * 17);
+            Some([wide(0)?, wide(1)?, wide(2)?])
+        }
+        _ => None,
+    }
+}
+
+impl Clock {
+    /// Brings values a client may have sent out of range back into it.
+    pub fn sanitized(mut self) -> Self {
+        let within = |value: f32, min: f32, max: f32, fallback: f32| {
+            if value.is_finite() { value.clamp(min, max) } else { fallback }
+        };
+        self.opacity = within(self.opacity, 0.2, 1.0, 1.0);
+        self.size = within(self.size, 0.3, 3.0, 1.0);
+        self.spacing = within(self.spacing, -0.05, 0.4, 0.0);
+        self.shadow = within(self.shadow, 0.0, 1.0, 0.5);
+        self.backdrop = within(self.backdrop, 0.0, 0.9, 0.0);
+        self.date_size = within(self.date_size, 0.5, 3.0, 1.0);
+        self.offset_x = within(self.offset_x, -50.0, 50.0, 0.0);
+        self.offset_y = within(self.offset_y, -50.0, 50.0, 0.0);
+        if self.weight != 0 {
+            self.weight = self.weight.clamp(100, 900);
+        }
+        if parse_color(&self.color).is_none() {
+            self.color = "#ffffff".into();
+        }
+        if parse_color(&self.date_color).is_none() {
+            self.date_color.clear();
+        }
+        self.font = self.font.trim().chars().filter(|c| !c.is_control()).take(64).collect();
+        self.date_pattern =
+            self.date_pattern.chars().filter(|c| !c.is_control()).take(80).collect();
+        self
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(default)]
 pub struct MonitorConfig {
@@ -103,6 +309,7 @@ pub struct MonitorConfig {
 pub struct Config {
     pub general: General,
     pub playback: Playback,
+    pub clock: Clock,
     /// Per-monitor settings keyed by stable monitor id. The key `"*"` is the default for
     /// monitors without their own entry.
     pub monitors: BTreeMap<String, MonitorConfig>,
@@ -115,7 +322,11 @@ impl Config {
     /// Loads the config, falling back to defaults when the file does not exist.
     pub fn load(path: &Path) -> anyhow::Result<Self> {
         match std::fs::read_to_string(path) {
-            Ok(text) => Ok(toml::from_str(&text)?),
+            Ok(text) => {
+                let mut config: Self = toml::from_str(&text)?;
+                config.clock = config.clock.sanitized();
+                Ok(config)
+            }
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(err) => Err(err.into()),
         }
@@ -152,6 +363,40 @@ mod tests {
         assert_eq!(config, Config::default());
         let text = toml::to_string_pretty(&config).unwrap();
         assert_eq!(toml::from_str::<Config>(&text).unwrap(), config);
+    }
+
+    #[test]
+    fn clock_uses_readable_names() {
+        let config: Config =
+            toml::from_str("[clock]\nenabled = true\nposition = \"bottom-right\"\nhours = \"12\"")
+                .unwrap();
+        assert!(config.clock.enabled);
+        assert_eq!(config.clock.position, ClockPosition::BottomRight);
+        assert_eq!(config.clock.hours, ClockHours::H12);
+        assert!(config.clock.date);
+        assert_eq!(Clock { opacity: 7.0, ..Default::default() }.sanitized().opacity, 1.0);
+    }
+
+    #[test]
+    fn clock_reads_old_sizes_and_repairs_bad_values() {
+        let config: Config = toml::from_str("[clock]\nsize = \"large\"").unwrap();
+        assert_eq!(config.clock.size, 1.45);
+        let config: Config = toml::from_str("[clock]\nsize = 2.0\nfont = \"Bahnschrift\"").unwrap();
+        assert_eq!((config.clock.size, config.clock.font.as_str()), (2.0, "Bahnschrift"));
+
+        let clock = Clock {
+            size: f32::NAN,
+            weight: 5000,
+            color: "red".into(),
+            date_color: "#12".into(),
+            ..Default::default()
+        }
+        .sanitized();
+        assert_eq!((clock.size, clock.weight), (1.0, 900));
+        assert_eq!((clock.color.as_str(), clock.date_color.as_str()), ("#ffffff", ""));
+        assert_eq!(parse_color("#1e90ff"), Some([0x1e, 0x90, 0xff]));
+        assert_eq!(parse_color("#fff"), Some([255, 255, 255]));
+        assert_eq!(parse_color("#żółć"), None);
     }
 
     #[test]
