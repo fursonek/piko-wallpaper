@@ -3,7 +3,7 @@
 Live wallpapers for Windows. Shaders, videos and plain images on your desktop, behind the
 icons. Free and open source.
 
-![The library, with the monitors on top](docs/images/library.png)
+![The library, with the monitors on top](docs/images/library.webp)
 
 I wanted animated wallpapers without Steam, without a store account and without something
 sitting in the background chewing on my GPU while I play a game. So I wrote a small engine in
@@ -33,7 +33,7 @@ which turns out to be most of the time.
 - An open wallpaper format: a folder with a `wallpaper.toml`, documented in
   [`spec/wallpaper-format.md`](spec/wallpaper-format.md)
 
-![A wallpaper's details](docs/images/details.png)
+![A wallpaper's details](docs/images/details.webp)
 
 ## Install
 
