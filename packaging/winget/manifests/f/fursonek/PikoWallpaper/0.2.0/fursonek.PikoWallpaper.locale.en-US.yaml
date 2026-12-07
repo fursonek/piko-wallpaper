@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: fursonek.PikoWallpaper
+PackageVersion: 0.2.0
+PackageLocale: en-US
+Publisher: Piko Wallpaper contributors
+PublisherUrl: https://github.com/fursonek
+PublisherSupportUrl: https://github.com/fursonek/piko-wallpaper/issues
+PackageName: Piko Wallpaper
+PackageUrl: https://fursonek.github.io/piko-wallpaper/
+License: GPL-3.0-or-later
+LicenseUrl: https://github.com/fursonek/piko-wallpaper/blob/main/LICENSE
+ShortDescription: Live wallpapers for the Windows desktop, light on resources.
+Description: |-
+  Piko Wallpaper puts shaders, videos and images behind the desktop icons. It pauses when a
+  game or a maximized window covers the desktop, comes with interactive wallpapers that react
+  to the mouse, and has a clock, playlists and a command-line tool. Free and open source.
+Moniker: piko-wallpaper
+Tags:
+- wallpaper
+- live-wallpaper
+- animated-wallpaper
+- desktop
+- customization
+- shader
+- open-source
+ReleaseNotesUrl: https://github.com/fursonek/piko-wallpaper/releases/tag/v0.2.0
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0

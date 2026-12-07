@@ -1,0 +1,16 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: fursonek.PikoWallpaper
+PackageVersion: 0.2.0
+InstallerType: nullsoft
+Scope: user
+InstallModes:
+- interactive
+- silent
+UpgradeBehavior: install
+ReleaseDate: 2026-12-07
+Installers:
+- Architecture: x64
+  InstallerUrl: https://github.com/fursonek/piko-wallpaper/releases/download/v0.2.0/Piko.Wallpaper_0.2.0_x64-setup.exe
+  InstallerSha256: 26871D1806B2A3BBE4003AF142531AC3F0B6D149A7F19B0C3465E122079C7425
+ManifestType: installer
+ManifestVersion: 1.9.0
