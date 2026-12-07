@@ -5,7 +5,9 @@
 //! user searches or downloads. The engine never talks to the network.
 
 mod coverr;
+mod desktophut;
 mod http;
+mod lw4f;
 mod motionbgs;
 mod pexels;
 mod pixabay;
@@ -24,6 +26,9 @@ pub use http::Http;
 #[serde(rename_all = "kebab-case")]
 pub enum Source {
     Motionbgs,
+    /// LiveWallpapers4Free.
+    Lw4f,
+    Desktophut,
     Wallhaven,
     Pexels,
     Pixabay,
@@ -102,6 +107,8 @@ pub fn search(http: &Http, query: &Query) -> Result<Page, String> {
     let key = query.key.as_deref().map(str::trim).filter(|k| !k.is_empty());
     match query.source {
         Source::Motionbgs => motionbgs::search(http, text, cursor),
+        Source::Lw4f => lw4f::search(http, text, cursor),
+        Source::Desktophut => desktophut::search(http, text, cursor),
         Source::Wallhaven => wallhaven::search(http, text, cursor),
         Source::Pexels => pexels::search(http, text, cursor, key.ok_or(NO_KEY)?),
         Source::Pixabay => pixabay::search(http, text, cursor, key.ok_or(NO_KEY)?),
@@ -117,6 +124,8 @@ const NO_KEY: &str = "this source needs an API key";
 fn allowed_hosts(source: Source) -> &'static [&'static str] {
     match source {
         Source::Motionbgs => &["motionbgs.com"],
+        Source::Lw4f => &["livewallpapers4free.com"],
+        Source::Desktophut => &["desktophut.com"],
         Source::Wallhaven => &["wallhaven.cc"],
         Source::Pexels => &["pexels.com"],
         Source::Pixabay => &["pixabay.com"],
@@ -188,12 +197,18 @@ pub fn fetch(
     }
 
     check_url(item.source, &chosen.url)?;
+    let url = match item.source {
+        // A search result only names the wallpaper's page; the file is found there.
+        Source::Desktophut => desktophut::file_url(http, &chosen.url)?,
+        _ => chosen.url.clone(),
+    };
+    check_url(item.source, &url)?;
     std::fs::create_dir_all(downloads).map_err(|e| e.to_string())?;
     let extensions: &[&str] = match item.kind {
         ItemKind::Video => &["mp4", "webm", "mov", "m4v"],
         ItemKind::Image => &["jpg", "jpeg", "png", "webp"],
     };
-    let file = http.download(&chosen.url, downloads, &item.wallpaper_id, extensions, progress)?;
+    let file = http.download(&url, downloads, &item.wallpaper_id, extensions, progress)?;
     let mut temporary = vec![file.clone()];
 
     // A still for the library, so a video does not have to be decoded just to list it.
@@ -220,6 +235,45 @@ pub fn fetch(
 /// Directories whose files the webview may show as thumbnails of on-disk sources.
 pub fn thumbnail_dirs() -> Vec<PathBuf> {
     wallpaper_engine::content_dirs()
+}
+
+/// Text from an HTML page or attribute with its character references resolved.
+fn decode_entities(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('&') {
+        out.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let end = rest.find(';').filter(|end| *end <= 10);
+        let decoded = end.and_then(|end| match &rest[1..end] {
+            "amp" => Some('&'),
+            "lt" => Some('<'),
+            "gt" => Some('>'),
+            "quot" => Some('"'),
+            "apos" => Some('\''),
+            "nbsp" => Some(' '),
+            name => {
+                let code = name.strip_prefix('#')?;
+                let number = match code.strip_prefix(['x', 'X']) {
+                    Some(hex) => u32::from_str_radix(hex, 16).ok()?,
+                    None => code.parse().ok()?,
+                };
+                char::from_u32(number)
+            }
+        });
+        match (decoded, end) {
+            (Some(c), Some(end)) => {
+                out.push(c);
+                rest = &rest[end + 1..];
+            }
+            _ => {
+                out.push('&');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out.trim().to_owned()
 }
 
 /// Turns free text into the part of a wallpaper id after the source prefix.
@@ -271,6 +325,18 @@ mod tests {
             assert!(check_url(Source::Motionbgs, bad).is_err(), "{bad}");
         }
         assert!(check_url(Source::WallpaperEngine, "https://motionbgs.com/x").is_err());
+    }
+
+    #[test]
+    fn character_references_are_resolved() {
+        assert_eq!(
+            decode_entities("Tom &amp; Jerry &#8211; 4K &#x27;loop&#39;"),
+            "Tom & Jerry – 4K 'loop'"
+        );
+        assert_eq!(
+            decode_entities("R&D & more &bogus; &#99999999;"),
+            "R&D & more &bogus; &#99999999;"
+        );
     }
 
     #[test]

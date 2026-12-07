@@ -9,6 +9,8 @@ format and the IPC protocol.
 
 ### Added
 
+- Discover: LiveWallpapers4Free and DesktopHut as sources of looping video wallpapers. No
+  account or key is needed.
 - Discover: Coverr as a source of stock videos, through its API and with the user's own free
   key. It has not been run against the live service yet. The Coverr logo in the app is
   theirs and is shown because their API terms ask for it.

@@ -192,6 +192,8 @@ touches the network.
 | Source | What you get | Notes |
 |---|---|---|
 | [MotionBGs](https://motionbgs.com) | Looping video wallpapers | No account needed. The site has no API, so the app reads its pages, and this can break when the site changes. |
+| [LiveWallpapers4Free](https://livewallpapers4free.com) | Looping video wallpapers, up to 8K | No account needed. Read through the site's public WordPress API. |
+| [DesktopHut](https://www.desktophut.com) | Looping video wallpapers | No account needed. The site has no API, so the app reads its pages, and this can break when the site changes. |
 | [Wallhaven](https://wallhaven.cc) | Still wallpapers | Public API, safe-for-work results only. |
 | [Pexels](https://www.pexels.com) | Stock videos | Needs your own free API key. |
 | [Pixabay](https://pixabay.com) | Stock videos | Needs your own free API key. |

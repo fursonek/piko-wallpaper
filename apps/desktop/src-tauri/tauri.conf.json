@@ -32,8 +32,8 @@
     "security": {
       "csp": {
         "default-src": "'self'",
-        "img-src": "'self' asset: http://asset.localhost data: blob: https://motionbgs.com https://th.wallhaven.cc https://images.pexels.com https://cdn.pixabay.com https://i.vimeocdn.com https://storage.coverr.co",
-        "media-src": "'self' asset: http://asset.localhost blob: https://motionbgs.com https://storage.coverr.co",
+        "img-src": "'self' asset: http://asset.localhost data: blob: https://motionbgs.com https://th.wallhaven.cc https://images.pexels.com https://cdn.pixabay.com https://i.vimeocdn.com https://storage.coverr.co https://livewallpapers4free.com https://www.desktophut.com",
+        "media-src": "'self' asset: http://asset.localhost blob: https://motionbgs.com https://storage.coverr.co https://livewallpapers4free.com https://www.desktophut.com https://media.desktophut.com",
         "style-src": "'self' 'unsafe-inline'",
         "script-src": "'self'",
         "connect-src": "ipc: http://ipc.localhost"

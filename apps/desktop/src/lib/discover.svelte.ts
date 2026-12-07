@@ -19,6 +19,8 @@ export interface SourceInfo {
 
 export const SOURCES: readonly SourceInfo[] = [
   { id: 'motionbgs', name: 'MotionBGs', kind: 'video' },
+  { id: 'lw4f', name: 'LiveWallpapers4Free', kind: 'video' },
+  { id: 'desktophut', name: 'DesktopHut', kind: 'video' },
   { id: 'wallhaven', name: 'Wallhaven', kind: 'image' },
   { id: 'pexels', name: 'Pexels', kind: 'video', keyPage: 'https://www.pexels.com/api/' },
   { id: 'pixabay', name: 'Pixabay', kind: 'video', keyPage: 'https://pixabay.com/api/docs/' },
