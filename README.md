@@ -238,6 +238,26 @@ Drop it on the app window or run `piko set my-shader.wgsl`. You get `piko.resolu
 [`examples/wallpapers`](examples/wallpapers) are a good starting point if you'd rather tweak
 something than start from scratch.
 
+To give people something to adjust, put the shader in a folder with a `wallpaper.toml` and
+declare properties there. Each one shows up as a control in the app and as a field of
+`piko_props` in the shader:
+
+```toml
+[properties.speed]
+type = "slider"
+label = "Speed"
+min = 0.0
+max = 3.0
+default = 1.0
+```
+
+```wgsl
+let t = piko.time * piko_props.speed;
+```
+
+Sliders, switches, colours and lists of choices are supported, and a change reaches the
+running wallpaper without restarting it.
+
 ## How light is it?
 
 The engine is a small background process. The app is a separate process that only exists
@@ -266,7 +286,8 @@ and the engine treats them as untrusted. [SECURITY.md](SECURITY.md) has the deta
 
 Next (0.2 to 0.3):
 
-- [ ] Wallpaper properties in the app (sliders, colours) and audio reactivity
+- [x] Wallpaper properties in the app (sliders, colours)
+- [ ] Audio reactivity
 - [ ] Web wallpapers in a sandbox
 - [ ] Playlists and schedules
 - [ ] `.piko` packages and an online gallery

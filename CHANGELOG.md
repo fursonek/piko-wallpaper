@@ -5,6 +5,23 @@ All notable changes to Piko Wallpaper are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Until 1.0, minor versions may break the wallpaper
 format and the IPC protocol.
 
+## [Unreleased]
+
+### Added
+
+- Wallpaper properties. A shader wallpaper can declare sliders, switches, colours and lists
+  of choices in its manifest and read them as `piko_props`. The app shows them in the details
+  panel, `piko prop` reads and changes them from the command line, and a change reaches the
+  wallpaper on the desktop without restarting it.
+- Every bundled wallpaper has a speed setting. Outrun, Cipher and Fireflies also let you
+  pick their colours.
+
+### Changed
+
+- Bundled wallpapers are updated when a newer version of them ships with the engine.
+- Property values are stored per wallpaper under `[properties]` in the config, no longer per
+  monitor. The per-monitor table was never used and is ignored.
+
 ## [0.1.0] - 2026-12-07
 
 The first version. Windows 10 and 11.
