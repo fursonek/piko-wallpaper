@@ -1,0 +1,31 @@
+[package]
+name = "piko-clock"
+description = "The clock Piko Wallpaper draws over the wallpaper"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+piko-core.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Direct2D",
+    "Win32_Graphics_Direct2D_Common",
+    "Win32_Graphics_DirectWrite",
+    "Win32_Graphics_Dxgi_Common",
+    "Win32_Graphics_Gdi",
+    "Win32_System_SystemInformation",
+] }
+windows-numerics = "0.101"
+
+[dev-dependencies]
+image.workspace = true
+
+[lints]
+workspace = true

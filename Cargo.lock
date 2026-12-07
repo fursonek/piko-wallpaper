@@ -1368,6 +1368,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "piko-clock"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "piko-core",
+ "thiserror",
+ "windows 0.101.0",
+ "windows-numerics 0.101.0",
+]
+
+[[package]]
 name = "piko-core"
 version = "0.1.0"
 dependencies = [

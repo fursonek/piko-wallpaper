@@ -49,6 +49,8 @@ Useful while developing:
   without touching its data.
 - `cargo run -p piko-render --example render_previews -- examples/wallpapers sheet.png`
   renders every bundled shader into one contact sheet: the quickest way to check a new one.
+- `cargo run -p piko-clock --example render_clock -- clock.png` renders a range of clock
+  styles into one image.
 - `cargo run --example online_probe -- motionbgs rain` (from `apps/desktop/src-tauri`) runs a
   live search against one Discover source, to check that it still answers the way the code
   expects.
@@ -62,6 +64,7 @@ Useful while developing:
 | `piko-platform` | Desktop integration: monitors, wallpaper windows behind the icons. |
 | `piko-render` | wgpu rendering of image and shader wallpapers. |
 | `piko-video` | Video playback through the OS decoder. |
+| `piko-clock` | The clock drawn over the wallpaper (Direct2D and DirectWrite). |
 | `piko-rules` | Pure playback-rule logic (run, throttle, pause). Fully unit-testable. |
 | `piko-daemon` | The engine binary that ties everything together. |
 | `piko-cli` | The `piko` command-line client. |
