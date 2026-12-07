@@ -10,18 +10,36 @@
 //! * Windows 11 24H2 and later: `SHELLDLL_DefView` and a `WorkerW` are both children of
 //!   `Progman`. We parent to `Progman` and sit between the two in Z order.
 
+use std::cell::RefCell;
 use std::ffi::c_void;
 use std::num::NonZeroIsize;
+use std::rc::{Rc, Weak};
 use std::sync::Once;
 
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawWindowHandle,
     Win32WindowHandle, WindowHandle,
 };
+use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+use windows::Win32::Graphics::Direct3D11::{
+    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
+    ID3D11DeviceContext, ID3D11Texture2D,
+};
+use windows::Win32::Graphics::DirectComposition::{
+    DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget, IDCompositionVisual,
+};
+use windows::Win32::Graphics::Dxgi::Common::{
+    DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
+};
+use windows::Win32::Graphics::Dxgi::{
+    DXGI_PRESENT, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+    DXGI_USAGE_RENDER_TARGET_OUTPUT, IDXGIDevice, IDXGIFactory2, IDXGISwapChain1,
+};
 use windows::Win32::Graphics::Gdi::{
     DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplayMonitors, EnumDisplaySettingsW, GetMonitorInfoW,
-    HDC, HMONITOR, MONITORINFO, MONITORINFOEXW,
+    HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MONITORINFOEXW, MonitorFromPoint,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::HiDpi::{
@@ -29,7 +47,7 @@ use windows::Win32::UI::HiDpi::{
     SetProcessDpiAwarenessContext,
 };
 use windows::Win32::UI::WindowsAndMessaging::*;
-use windows::core::{BOOL, PCWSTR, w};
+use windows::core::{BOOL, Interface, PCWSTR, w};
 
 use crate::{MonitorInfo, PlatformError};
 
@@ -111,6 +129,23 @@ pub fn monitors() -> Vec<MonitorInfo> {
     }
     list.sort_by(|a, b| b.primary.cmp(&a.primary).then_with(|| a.id.cmp(&b.id)));
     list
+}
+
+/// The part of `monitor` not covered by the taskbar and other docked bars, as
+/// `(x, y, width, height)` in virtual-desktop physical pixels.
+pub fn work_area(monitor: &MonitorInfo) -> (i32, i32, u32, u32) {
+    let center =
+        POINT { x: monitor.x + monitor.width as i32 / 2, y: monitor.y + monitor.height as i32 / 2 };
+    let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+    let found = unsafe {
+        GetMonitorInfoW(MonitorFromPoint(center, MONITOR_DEFAULTTONEAREST), &mut info).as_bool()
+    };
+    let work = info.rcWork;
+    if found && work.right > work.left && work.bottom > work.top {
+        (work.left, work.top, (work.right - work.left) as u32, (work.bottom - work.top) as u32)
+    } else {
+        (monitor.x, monitor.y, monitor.width, monitor.height)
+    }
 }
 
 /// Cursor position in virtual-desktop physical pixels.
@@ -336,6 +371,260 @@ impl HasWindowHandle for WallpaperWindow {
 impl HasDisplayHandle for WallpaperWindow {
     fn display_handle(&self) -> Result<DisplayHandle<'_>, HandleError> {
         Ok(DisplayHandle::windows())
+    }
+}
+
+const OVERLAY_CLASS_NAME: PCWSTR = w!("PikoOverlayWindow");
+
+fn register_overlay_class() -> Result<(), PlatformError> {
+    static REGISTER: Once = Once::new();
+    let mut result = Ok(());
+    REGISTER.call_once(|| unsafe {
+        let class = WNDCLASSEXW {
+            cbSize: size_of::<WNDCLASSEXW>() as u32,
+            lpfnWndProc: Some(window_proc),
+            hInstance: GetModuleHandleW(None).unwrap_or_default().into(),
+            lpszClassName: OVERLAY_CLASS_NAME,
+            ..Default::default()
+        };
+        if RegisterClassExW(&class) == 0 {
+            result = Err(os_error("RegisterClassExW", windows::core::Error::from_thread()));
+        }
+    });
+    result
+}
+
+/// The devices every overlay window of a thread shares.
+struct OverlayDevices {
+    device: ID3D11Device,
+    context: ID3D11DeviceContext,
+    composition: IDCompositionDevice,
+}
+
+impl OverlayDevices {
+    /// The devices of the calling thread, created on first use and released with the last
+    /// overlay window.
+    fn shared() -> windows::core::Result<Rc<Self>> {
+        thread_local! {
+            static SHARED: RefCell<Weak<OverlayDevices>> = const { RefCell::new(Weak::new()) };
+        }
+        SHARED.with(|shared| {
+            if let Some(devices) = shared.borrow().upgrade() {
+                return Ok(devices);
+            }
+            let devices = Rc::new(unsafe {
+                let mut device = None;
+                let mut context = None;
+                D3D11CreateDevice(
+                    None,
+                    D3D_DRIVER_TYPE_HARDWARE,
+                    HMODULE::default(),
+                    D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+                    None,
+                    D3D11_SDK_VERSION,
+                    Some(&mut device),
+                    None,
+                    Some(&mut context),
+                )?;
+                let device: ID3D11Device = device.ok_or_else(windows::core::Error::empty)?;
+                let context = context.ok_or_else(windows::core::Error::empty)?;
+                let composition = DCompositionCreateDevice(&device.cast::<IDXGIDevice>()?)?;
+                Self { device, context, composition }
+            });
+            *shared.borrow_mut() = Rc::downgrade(&devices);
+            Ok(devices)
+        })
+    }
+}
+
+/// The graphics objects behind an [`OverlayWindow`]: a composition visual bound to the
+/// window, fed by a swap chain with an alpha channel.
+struct OverlayGraphics {
+    devices: Rc<OverlayDevices>,
+    /// Keeps the visual tree attached to the window.
+    _target: IDCompositionTarget,
+    visual: IDCompositionVisual,
+    swap_chain: Option<(IDXGISwapChain1, u32, u32)>,
+}
+
+impl OverlayGraphics {
+    fn new(hwnd: HWND) -> windows::core::Result<Self> {
+        let devices = OverlayDevices::shared()?;
+        unsafe {
+            let target = devices.composition.CreateTargetForHwnd(hwnd, true)?;
+            let visual = devices.composition.CreateVisual()?;
+            target.SetRoot(&visual)?;
+            Ok(Self { devices, _target: target, visual, swap_chain: None })
+        }
+    }
+
+    fn present(&mut self, width: u32, height: u32, pixels: &[u8]) -> windows::core::Result<()> {
+        unsafe {
+            if !matches!(&self.swap_chain, Some((_, w, h)) if (*w, *h) == (width, height)) {
+                let dxgi_device: IDXGIDevice = self.devices.device.cast()?;
+                let factory: IDXGIFactory2 = dxgi_device.GetAdapter()?.GetParent()?;
+                let description = DXGI_SWAP_CHAIN_DESC1 {
+                    Width: width,
+                    Height: height,
+                    Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+                    SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+                    BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+                    BufferCount: 2,
+                    SwapEffect: DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+                    AlphaMode: DXGI_ALPHA_MODE_PREMULTIPLIED,
+                    ..Default::default()
+                };
+                let swap_chain = factory.CreateSwapChainForComposition(
+                    &self.devices.device,
+                    &description,
+                    None,
+                )?;
+                self.visual.SetContent(&swap_chain)?;
+                self.swap_chain = Some((swap_chain, width, height));
+            }
+            let (swap_chain, ..) = self.swap_chain.as_ref().expect("just created");
+            let buffer: ID3D11Texture2D = swap_chain.GetBuffer(0)?;
+            self.devices.context.UpdateSubresource(
+                &buffer,
+                0,
+                None,
+                pixels.as_ptr().cast(),
+                width * 4,
+                0,
+            );
+            swap_chain.Present(0, DXGI_PRESENT(0)).ok()?;
+            self.devices.composition.Commit()
+        }
+    }
+}
+
+/// A small see-through window drawn above the wallpaper windows and below the desktop icons,
+/// showing a bitmap with per-pixel transparency (the clock).
+///
+/// The shell's wallpaper layer does not draw layered child windows, so the bitmap is shown
+/// through DirectComposition, which blends it over whatever is beneath.
+///
+/// Must be created and dropped on a thread that pumps messages (see [`pump_messages`]).
+pub struct OverlayWindow {
+    hwnd: isize,
+    /// Released before the window is destroyed.
+    graphics: Option<OverlayGraphics>,
+}
+
+impl std::fmt::Debug for OverlayWindow {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("OverlayWindow").field("hwnd", &self.hwnd).finish_non_exhaustive()
+    }
+}
+
+impl OverlayWindow {
+    /// Creates the window, hidden until the first [`OverlayWindow::present`].
+    pub fn new() -> Result<Self, PlatformError> {
+        init();
+        register_overlay_class()?;
+        let host = find_desktop_host()?;
+        let hwnd = unsafe {
+            CreateWindowExW(
+                WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+                OVERLAY_CLASS_NAME,
+                w!("Piko Wallpaper overlay"),
+                WS_CHILD,
+                0,
+                0,
+                1,
+                1,
+                Some(host.parent),
+                None,
+                Some(GetModuleHandleW(None).unwrap_or_default().into()),
+                None,
+            )
+        }
+        .map_err(|e| os_error("CreateWindowExW", e))?;
+        let mut window = Self { hwnd: hwnd.0 as isize, graphics: None };
+        window.graphics =
+            Some(OverlayGraphics::new(hwnd).map_err(|e| os_error("DirectComposition", e))?);
+        Ok(window)
+    }
+
+    fn hwnd(&self) -> HWND {
+        HWND(self.hwnd as *mut c_void)
+    }
+
+    /// Shows `pixels` (premultiplied BGRA, top row first, `width * height * 4` bytes) with
+    /// their top-left corner at `(x, y)` in virtual-desktop physical pixels, above every
+    /// wallpaper window. `opacity` scales the whole bitmap.
+    pub fn present(
+        &mut self,
+        (x, y): (i32, i32),
+        (width, height): (u32, u32),
+        pixels: &[u8],
+        opacity: u8,
+    ) -> Result<(), PlatformError> {
+        let len = width as usize * height as usize * 4;
+        if len == 0 || pixels.len() != len {
+            return Err(PlatformError::Os {
+                context: "OverlayWindow::present",
+                message: "pixel buffer does not match the size".into(),
+            });
+        }
+        unsafe {
+            let parent = GetParent(self.hwnd()).map_err(|e| os_error("GetParent", e))?;
+            let mut origin = POINT { x, y };
+            let _ = windows::Win32::Graphics::Gdi::ScreenToClient(parent, &mut origin);
+            SetWindowPos(
+                self.hwnd(),
+                Some(HWND_TOP),
+                origin.x,
+                origin.y,
+                width as i32,
+                height as i32,
+                SWP_NOACTIVATE | SWP_SHOWWINDOW,
+            )
+            .map_err(|e| os_error("SetWindowPos", e))?;
+        }
+        let faded: Vec<u8>;
+        let pixels = if opacity == u8::MAX {
+            pixels
+        } else {
+            // Premultiplied pixels fade by scaling every channel.
+            let factor = u16::from(opacity);
+            faded = pixels.iter().map(|&c| ((u16::from(c) * factor + 127) / 255) as u8).collect();
+            &faded
+        };
+        self.graphics
+            .as_mut()
+            .expect("set in new")
+            .present(width, height, pixels)
+            .map_err(|e| os_error("presenting the overlay", e))
+    }
+
+    /// Puts the window back above its siblings, after a wallpaper window was created.
+    pub fn raise(&self) {
+        unsafe {
+            let _ = SetWindowPos(
+                self.hwnd(),
+                Some(HWND_TOP),
+                0,
+                0,
+                0,
+                0,
+                SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE,
+            );
+        }
+    }
+
+    /// `false` once the shell destroyed the window (e.g. Explorer restarted).
+    pub fn is_alive(&self) -> bool {
+        unsafe { IsWindow(Some(self.hwnd())) }.as_bool()
+    }
+}
+
+impl Drop for OverlayWindow {
+    fn drop(&mut self) {
+        self.graphics = None;
+        unsafe {
+            let _ = DestroyWindow(self.hwnd());
+        }
     }
 }
 
