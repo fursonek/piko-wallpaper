@@ -141,7 +141,7 @@ function monitorWallpaper(id: string): string | null {
 
 function status(): Status {
   return {
-    version: '0.2.0 (browser mock)',
+    version: '0.3.0 (browser mock)',
     protocol: PROTOCOL_VERSION,
     paused,
     monitors: monitors.map((m, i) => {

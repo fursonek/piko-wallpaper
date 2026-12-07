@@ -7,6 +7,8 @@ format and the IPC protocol.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-07
+
 ### Added
 
 - Web wallpapers. A wallpaper of type `web` is an HTML page shown in WebView2. It is served
@@ -112,5 +114,6 @@ The first version. Windows 10 and 11.
 - Scene, web and application wallpapers of Wallpaper Engine cannot be imported.
 - Web and scene wallpapers are defined in the format but not implemented.
 
+[0.3.0]: https://github.com/fursonek/piko-wallpaper/releases/tag/v0.3.0
 [0.2.0]: https://github.com/fursonek/piko-wallpaper/releases/tag/v0.2.0
 [0.1.0]: https://github.com/fursonek/piko-wallpaper/releases/tag/v0.1.0
