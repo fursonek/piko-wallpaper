@@ -28,10 +28,12 @@ treated as untrusted input. The goals are:
 - **Packages stay inside their directory.** Manifest paths (`entry`, `preview`) must be
   relative paths that cannot escape the wallpaper directory (no `..`, no absolute paths, no
   drive letters); the engine rejects manifests that violate this.
-- **Web wallpapers in a sandbox** (planned, not implemented yet): a separate webview process,
-  content served through a custom `piko://` protocol instead of `file://`, a strict Content
-  Security Policy, no network access unless the manifest declares the `network` permission, and
-  no file access outside the package.
+- **Web wallpapers in a sandbox.** A web wallpaper runs in the system webview (WebView2), in
+  its own processes and with its own browser profile. Its files are served through a custom
+  `piko://` protocol instead of `file://`, so nothing outside the package can be read. A
+  Content Security Policy keeps it off the network unless the manifest declares the
+  `network` permission. It cannot navigate to another site, open windows, download files or
+  be granted device permissions such as the camera, the microphone or the location.
 - **Explicit permissions.** Capabilities such as audio data, network and system information are
   declared in the manifest and never granted implicitly.
 - **Integrity of downloads** (planned): every package in the online gallery index carries a

@@ -418,19 +418,46 @@ fn piko_main(frag_coord: vec2f) -> vec4f {
 }
 ```
 
-### 4.4 `web` (reserved, not implemented yet)
+### 4.4 `web`
 
-`entry` will be an HTML file rendered by the system webview (WebView2 on Windows) in a
-separate process. The intended design:
+`entry` is an HTML file. The engine shows it over the whole monitor in the system webview
+(WebView2 on Windows), in processes of its own.
 
-- content is served through a custom `piko://` scheme rooted at the wallpaper directory,
-  never `file://`, and nothing outside the directory is reachable;
-- a strict Content Security Policy is applied, and network access is blocked unless the
-  `network` permission is declared;
-- a JavaScript bridge delivers property values, audio data (with `audio`) and playback
-  events, with an API compatible with existing web wallpapers
-  (`wallpaperPropertyListener`, `wallpaperRegisterAudioListener`);
-- TypeScript types and templates will be provided by the SDK.
+#### Sandbox
+
+- The page is served through a custom `piko://` scheme rooted at the wallpaper directory,
+  never `file://`. Relative addresses and addresses starting with `/` name files of the
+  wallpaper; nothing outside the directory is reachable.
+- A Content Security Policy is sent with every file. Without the `network` permission the
+  page can load from its own directory only (plus `data:` and `blob:`); with it, also over
+  `https:` and `wss:`. Inline scripts and `eval` are allowed in both cases.
+- The page cannot navigate to another address, open windows, download files, or be granted
+  device permissions (camera, microphone, location and the like).
+- The page receives no mouse or keyboard input: the desktop icons are in front of it.
+
+#### The `piko` object
+
+Before the page's own scripts run, the engine defines `window.piko`:
+
+| Member | Meaning |
+|---|---|
+| `piko.properties` | The wallpaper's properties as an object: a `slider` is a number, a `bool` a boolean, a `color` a `#rrggbb` string, a `select` the chosen option and a `text` a string. |
+| `piko.onProperties(fn)` | Calls `fn(properties)` right away and again whenever the user changes a property. |
+| `piko.paused` | `true` while playback is paused. |
+| `piko.onPause(fn)` | Calls `fn(paused)` right away and on every change. |
+| `piko.onAudio(fn)` | With the `audio` permission: calls `fn({ level, bass, mid, treble, bands })` about 30 times a second, with the values described under "Audio" in 4.3; `bands` is an array of 64 numbers. Never called without the permission. |
+
+While playback is paused the engine holds back `requestAnimationFrame` callbacks, pauses
+`<video>` and `<audio>` elements and stops CSS animations, so the last picture stays on
+screen. A page that animates with timers SHOULD stop them itself in `piko.onPause`.
+
+For pages written for other engines, `window.wallpaperPropertyListener` is supported:
+`applyUserProperties` is called with `{ name: { value } }` (colours as `"r g b"` with parts
+in `0..1`) and `setPaused` with a boolean; `window.wallpaperRegisterAudioListener(fn)`
+receives an array of 128 numbers, the 64 bands twice.
+
+A page SHOULD work when `window.piko` is missing, so it can be opened in a browser while it
+is being written.
 
 Spec 1 engines that do not implement web wallpapers MUST still accept manifests of this
 type (so they can be listed and installed), but MUST NOT pretend to display them.

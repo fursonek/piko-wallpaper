@@ -18,6 +18,7 @@ use piko_rules::geometry::Rect;
 use piko_rules::probe::{MonitorArea, ProbeOptions, Prober};
 use piko_rules::{Action, RuleEngine};
 use piko_video::{VideoOptions, VideoPlayer};
+use piko_web::{WebOptions, WebWallpaper};
 
 use crate::Command;
 use crate::clock::ClockOverlay;
@@ -27,12 +28,29 @@ use crate::tray::{Tray, TrayAction};
 const TICK: Duration = Duration::from_secs(1);
 /// Static content is drawn a couple of times after loading to fill every swap chain buffer.
 const STATIC_FRAMES: u8 = 2;
+/// How often a web wallpaper is told what the sound output is doing.
+const WEB_AUDIO_INTERVAL: Duration = Duration::from_millis(33);
 
 enum Content {
     /// Shader or image, drawn by us through wgpu.
     Render(WallpaperSurface),
     /// Video, decoded and presented by its own thread; we only tell it to play or pause.
     Video { player: VideoPlayer, playing: bool },
+    /// A page in a webview, which draws itself; we tell it to pause and what it may hear.
+    Web { view: WebWallpaper, playing: bool, audio_due: Instant },
+}
+
+/// The values of a wallpaper's properties as a web page gets them: an object of name to
+/// number, boolean or string.
+fn web_properties(
+    entry: &WallpaperEntry,
+    stored: Option<&std::collections::BTreeMap<String, toml::Value>>,
+) -> serde_json::Value {
+    let values = entry.manifest.properties.iter().map(|(name, property)| {
+        let value = property.current(stored.and_then(|values| values.get(name)));
+        (name.clone(), serde_json::to_value(value).unwrap_or(serde_json::Value::Null))
+    });
+    serde_json::Value::Object(values.collect())
 }
 
 /// A wallpaper running on one monitor.
@@ -346,7 +364,10 @@ impl Engine {
             .filter(|entry| {
                 matches!(
                     entry.manifest.kind,
-                    WallpaperKind::Shader | WallpaperKind::Image | WallpaperKind::Video
+                    WallpaperKind::Shader
+                        | WallpaperKind::Image
+                        | WallpaperKind::Video
+                        | WallpaperKind::Web
                 )
             })
             .map(|entry| entry.id().to_owned())
@@ -446,8 +467,10 @@ impl Engine {
         let path = entry.entry_path();
         let kind = entry.manifest.kind;
         match kind {
-            WallpaperKind::Shader | WallpaperKind::Image | WallpaperKind::Video => {}
-            WallpaperKind::Web => bail!("web wallpapers are not supported yet"),
+            WallpaperKind::Shader
+            | WallpaperKind::Image
+            | WallpaperKind::Video
+            | WallpaperKind::Web => {}
             WallpaperKind::Scene => bail!("scene wallpapers are not supported yet"),
         }
 
@@ -463,6 +486,18 @@ impl Engine {
             };
             let player = VideoPlayer::open(window.raw_handle(), &path, options)?;
             Content::Video { player, playing: true }
+        } else if kind == WallpaperKind::Web {
+            let options = WebOptions {
+                root: entry.dir.clone(),
+                entry: entry.manifest.entry.clone(),
+                width: monitor.width,
+                height: monitor.height,
+                network: entry.manifest.permissions.contains(&Permission::Network),
+                data_dir: paths::data_dir().join("webview"),
+                properties: web_properties(entry, self.config.properties.get(entry.id())),
+            };
+            let view = WebWallpaper::open(&*window, options)?;
+            Content::Web { view, playing: true, audio_due: Instant::now() }
         } else {
             let gpu = self.gpu()?;
             let mut surface =
@@ -486,7 +521,7 @@ impl Engine {
             content,
             time: 0.0,
             pointer: PointerHistory::default(),
-            hears: kind == WallpaperKind::Shader
+            hears: matches!(kind, WallpaperKind::Shader | WallpaperKind::Web)
                 && entry.manifest.permissions.contains(&Permission::Audio),
             last_frame: None,
             next_due: Instant::now(),
@@ -524,6 +559,21 @@ impl Engine {
                             tracing::warn!("{}: video player: {err}", slot.monitor.id);
                         }
                         *was_playing = playing;
+                    }
+                    continue;
+                }
+                Content::Web { view, playing: was_playing, audio_due } => {
+                    if *was_playing != playing {
+                        view.set_playing(playing);
+                        *was_playing = playing;
+                    }
+                    // The page draws by itself; all it needs from us is the sound.
+                    if let Some(audio) = audio.filter(|_| active.hears && playing) {
+                        if now >= *audio_due {
+                            view.set_audio(audio.levels, &audio.bands);
+                            *audio_due = now + WEB_AUDIO_INTERVAL;
+                        }
+                        next = Some(next.map_or(*audio_due, |n| n.min(*audio_due)));
                     }
                     continue;
                 }
@@ -722,6 +772,18 @@ impl Engine {
     /// Saves changed property values and hands them to the wallpaper where it is shown.
     fn save_properties(&mut self, entry: &WallpaperEntry) -> anyhow::Result<()> {
         self.config.save(&paths::config_file()).context("cannot save config")?;
+        if entry.manifest.kind == WallpaperKind::Web {
+            let properties = web_properties(entry, self.config.properties.get(entry.id()));
+            for slot in &self.slots {
+                if let Some(Active { wallpaper, content: Content::Web { view, .. }, .. }) =
+                    &slot.active
+                    && wallpaper == entry.id()
+                {
+                    view.set_properties(&properties);
+                }
+            }
+            return Ok(());
+        }
         if entry.manifest.kind != WallpaperKind::Shader {
             return Ok(());
         }
@@ -734,7 +796,7 @@ impl Engine {
             }
             let updated = match &mut active.content {
                 Content::Render(surface) => surface.set_shader_params(&params),
-                Content::Video { .. } => false,
+                Content::Video { .. } | Content::Web { .. } => false,
             };
             if updated {
                 // Draw again even while paused, so the change shows.
