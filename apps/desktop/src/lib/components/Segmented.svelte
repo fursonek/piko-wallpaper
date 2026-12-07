@@ -39,7 +39,7 @@
       role="radio"
       aria-checked={active}
       tabindex={active ? 0 : -1}
-      class="inline-flex items-center gap-1.5 rounded-md font-medium transition-[background-color,color,box-shadow] duration-150
+      class="inline-flex items-center gap-1.5 rounded-md font-medium whitespace-nowrap transition-[background-color,color,box-shadow] duration-150
         {size === 'sm' ? 'h-6 px-2.5 text-[12px]' : 'h-7 px-3 text-[12.5px]'}
         {active ? 'bg-surface-3 text-fg shadow-[var(--glass-edge)]' : 'text-muted hover:text-fg'}"
       onclick={() => onchange(option.value)}
