@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { Check, ChevronDown, CircleAlert, Download, LoaderCircle, Monitor, Moon, Plus, RefreshCw, Sun, X } from '@lucide/svelte';
-  import { app } from '../app.svelte';
+  import { Check, ChevronDown, CircleAlert, Clock, Download, Gauge, Info, ListVideo, LoaderCircle, Monitor, Moon, Plus, RefreshCw, SlidersHorizontal, Sun, X } from '@lucide/svelte';
+  import { app, type SettingsTab } from '../app.svelte';
   import { LANGUAGES, t } from '../i18n.svelte';
   import { APP_VERSION, api, inTauri } from '../api';
   import { updates } from '../update.svelte';
@@ -39,6 +39,17 @@
     { value: 'mica', label: t('settings.backdropMica') },
     { value: 'solid', label: t('settings.backdropSolid') },
   ]);
+
+  const tabs = $derived<{ value: SettingsTab; label: string; icon: typeof Sun }[]>([
+    { value: 'general', label: t('settings.general'), icon: SlidersHorizontal },
+    { value: 'rotation', label: t('settings.tabRotation'), icon: ListVideo },
+    { value: 'clock', label: t('clock.title'), icon: Clock },
+    { value: 'performance', label: t('settings.performance'), icon: Gauge },
+    { value: 'about', label: t('settings.about'), icon: Info },
+  ]);
+  const tab = $derived(app.settingsTab);
+  /** Pages that show what the engine holds, and so need it running. */
+  const needsEngine = $derived(tab === 'rotation' || tab === 'clock' || tab === 'performance');
 
   const FPS_PRESETS = [0, 30, 60, 90, 120, 144, 165, 240];
 
@@ -99,7 +110,12 @@
       </span>
     </div>
 
+    <div>
+      <Segmented label={t('settings.title')} options={tabs} value={tab} onchange={(v) => (app.settingsTab = v)} />
+    </div>
+
     <!-- Appearance is local and works even when the engine is stopped. -->
+    {#if tab === 'general'}
     <section class="flex flex-col gap-2">
       <h2 class="label-caps px-1">{t('settings.general')}</h2>
       <div class="card divide-y divide-line">
@@ -148,8 +164,9 @@
         {/if}
       </div>
     </section>
+    {/if}
 
-    {#if !config}
+    {#if needsEngine && !config}
       <div class="card">
         {#if app.connection === 'connected'}
           <div class="flex items-center justify-center gap-2 py-10 text-muted"><LoaderCircle size={15} class="animate-spin" /></div>
@@ -157,11 +174,11 @@
           <EngineOffline />
         {/if}
       </div>
-    {:else}
+    {:else if config && tab === 'rotation'}
       <RotationSettings rotation={config.rotation} />
-
+    {:else if config && tab === 'clock'}
       <ClockSettings clock={config.clock} />
-
+    {:else if config && tab === 'performance'}
       <section class="flex flex-col gap-2">
         <h2 class="label-caps px-1">{t('settings.performance')}</h2>
         <div class="card divide-y divide-line">
@@ -273,6 +290,7 @@
       </section>
     {/if}
 
+    {#if tab === 'about'}
     <section class="flex flex-col gap-2">
       <h2 class="label-caps px-1">{t('settings.about')}</h2>
       <div class="card divide-y divide-line">
@@ -332,6 +350,7 @@
         {@render row(t('update.auto'), t('update.autoHint'), autoUpdateControl)}
       </div>
     </section>
+    {/if}
   </div>
 </div>
 

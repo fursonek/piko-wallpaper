@@ -24,6 +24,11 @@ format and the IPC protocol.
   key. It has not been run against the live service yet. The Coverr logo in the app is
   theirs and is shown because their API terms ask for it.
 
+### Changed
+
+- Settings is split into pages (General, Playlist, Clock, Performance, About) instead of one
+  long list.
+
 ### Fixed
 
 - The About box showed version 0.1.0 whatever version was installed.

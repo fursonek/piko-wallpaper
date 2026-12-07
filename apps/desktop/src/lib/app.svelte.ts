@@ -18,6 +18,7 @@ import {
 
 export type Connection = 'connecting' | 'connected' | 'starting' | 'disconnected';
 export type View = 'library' | 'discover' | 'settings';
+export type SettingsTab = 'general' | 'rotation' | 'clock' | 'performance' | 'about';
 export type SaveState = 'idle' | 'saving' | 'saved' | 'error';
 
 const POLL_MS = 1000;
@@ -34,6 +35,8 @@ class AppState {
   config = $state<Config | null>(null);
   saveState = $state<SaveState>('idle');
   view = $state<View>('library');
+  /** The page of Settings that is open; kept while the app runs. */
+  settingsTab = $state<SettingsTab>('general');
   selectedId = $state<string | null>(null);
   /** Monitor the next "Set wallpaper" targets; `null` means all monitors. */
   targetMonitor = $state<string | null>(null);
