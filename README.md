@@ -152,7 +152,7 @@ Piko's own numbers are [further down](#how-light-is-it).
 
 ## Install
 
-Grab `Piko Wallpaper_x.y.z_x64-setup.exe` from the
+Grab `Piko.Wallpaper_x.y.z_x64-setup.exe` from the
 [Releases](https://github.com/fursonek/piko-wallpaper/releases) page and run it. It installs
 for your user only, so it doesn't need admin rights.
 
