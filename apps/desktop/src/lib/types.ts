@@ -159,10 +159,31 @@ export interface Clock {
   monitors: ClockMonitors;
 }
 
+/** `RotationMode`, `rename_all = "lowercase"`. */
+export type RotationMode = 'off' | 'playlist' | 'schedule';
+
+export interface ScheduleEntry {
+  /** Local time, `HH:MM`. */
+  at: string;
+  wallpaper: string;
+}
+
+/** `Rotation`: changing the wallpaper on a timer or by time of day. */
+export interface Rotation {
+  mode: RotationMode;
+  /** Ids in playlist order; empty means the whole library. */
+  wallpapers: string[];
+  /** `1..=1440`. */
+  interval_minutes: number;
+  shuffle: boolean;
+  schedule: ScheduleEntry[];
+}
+
 export interface Config {
   general: General;
   playback: Playback;
   clock: Clock;
+  rotation: Rotation;
   /** Keyed by stable monitor id; `"*"` ({@link ALL_MONITORS}) is the default entry. */
   monitors: Record<string, MonitorConfig>;
   /** What the user chose for wallpaper properties: wallpaper id, then property name. */

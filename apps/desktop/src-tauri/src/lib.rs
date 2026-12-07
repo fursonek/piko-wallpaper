@@ -6,6 +6,7 @@ pub mod online;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use piko_core::Rotation;
 use piko_core::config::{Clock, General, Playback};
 use piko_core::{Config, FitMode, WallpaperEntry};
 use piko_ipc::{Request, Response, Status};
@@ -172,6 +173,17 @@ async fn set_fit(
 #[tauri::command]
 async fn set_clock(daemon: State<'_, Shared>, clock: Clock) -> CmdResult<()> {
     blocking(&daemon, move |d| expect_ok(d.call(Request::SetClock { clock })?)).await
+}
+
+#[tauri::command]
+async fn set_rotation(daemon: State<'_, Shared>, rotation: Rotation) -> CmdResult<()> {
+    blocking(&daemon, move |d| expect_ok(d.call(Request::SetRotation { rotation })?)).await
+}
+
+/// Moves on to the next wallpaper of the playlist.
+#[tauri::command]
+async fn next_wallpaper(daemon: State<'_, Shared>) -> CmdResult<()> {
+    blocking(&daemon, |d| expect_ok(d.call(Request::NextWallpaper)?)).await
 }
 
 /// Sets one property of a wallpaper; no value puts it back to its default.
@@ -342,6 +354,8 @@ pub fn run() {
             update_settings,
             set_fit,
             set_clock,
+            set_rotation,
+            next_wallpaper,
             set_property,
             reset_properties,
             list_fonts,

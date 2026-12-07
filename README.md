@@ -146,7 +146,7 @@ And where Wallpaper Engine is ahead:
 | Scene wallpapers and an editor | Not yet | Yes |
 | Web wallpapers | Planned | Yes |
 | Audio-reactive wallpapers | Planned | Yes |
-| Playlists | Planned | Yes |
+| Playlists | Yes | Yes |
 | Platforms | Windows now, Linux and macOS later | Windows, with an Android companion |
 
 If you already own Wallpaper Engine, you don't have to choose: Discover reads the video
@@ -177,6 +177,8 @@ library is below them.
 - Drop images, videos or `.wgsl` files on the window to add your own.
 - Open **Discover** in the sidebar to find more. Click a result to add it to the library, or
   double-click to put it straight on the desktop.
+- Settings also has the playlist: pick the wallpapers that take part and how often they
+  change, or switch to the schedule and give each time of day its own wallpaper.
 - The clock lives in Settings. Turn it on, click where on the screen it should go, then play
   with the font and colours. The desktop updates as you change things.
 - The pause button at the bottom of the sidebar (or in the tray menu) stops everything.
@@ -300,7 +302,7 @@ Next (0.2 to 0.3):
 - [x] Wallpaper properties in the app (sliders, colours)
 - [ ] Audio reactivity
 - [ ] Web wallpapers in a sandbox
-- [ ] Playlists and schedules
+- [x] Playlists and schedules
 - [ ] `.piko` packages and an online gallery
 - [ ] Signed releases, automatic updates and a winget package
 

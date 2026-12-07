@@ -119,6 +119,7 @@ let config: Config = {
     on_remote_session: 'pause',
     pause_for_apps: ['eldenring.exe'],
   },
+  rotation: { mode: 'off', wallpapers: [], interval_minutes: 30, shuffle: false, schedule: [] },
   monitors: { [ALL_MONITORS]: { wallpaper: 'dev.piko.aurora', fit: 'cover' } },
   properties: {},
 };
@@ -265,6 +266,11 @@ export async function mockInvoke(command: string, args: Record<string, unknown>)
       config = { ...config, properties };
       return null;
     }
+    case 'set_rotation':
+      config = { ...config, rotation: clone(args.rotation as Config['rotation']) };
+      return null;
+    case 'next_wallpaper':
+      return null;
     case 'set_clock':
       config = { ...config, clock: clone(args.clock as Config['clock']) };
       return null;

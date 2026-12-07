@@ -6,6 +6,7 @@ import { dismiss, toast, updateToast } from './toasts.svelte';
 import {
   PROTOCOL_VERSION,
   type Clock,
+  type Rotation,
   type Config,
   type MonitorStatus,
   type Status,
@@ -52,6 +53,7 @@ class AppState {
   #savedConfig: Config | null = null;
   #saveTimer: ReturnType<typeof setTimeout> | null = null;
   #clockTimer: ReturnType<typeof setTimeout> | null = null;
+  #rotationTimer: ReturnType<typeof setTimeout> | null = null;
   /** Pending property saves, by wallpaper id and property name. */
   #propertyTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -145,6 +147,8 @@ class AppState {
     try {
       const config = await api.getConfig();
       config.properties ??= {};
+      // An engine from before playlists does not send this.
+      config.rotation ??= { mode: 'off', wallpapers: [], interval_minutes: 30, shuffle: false, schedule: [] };
       this.#savedConfig = structuredClone(config);
       this.config = config;
       i18n.lang = resolveLanguage(config.general.language);
@@ -280,6 +284,42 @@ class AppState {
       this.saveState = 'error';
       toast('error', t('settings.saveFailed', { error: errorMessage(error) }));
     }
+  }
+
+  /** Changes the playlist or the schedule. */
+  updateRotation(mutate: (rotation: Rotation) => void) {
+    if (!this.config) return;
+    mutate(this.config.rotation);
+    this.saveState = 'saving';
+    if (this.#rotationTimer) clearTimeout(this.#rotationTimer);
+    this.#rotationTimer = setTimeout(() => void this.#saveRotation(), SAVE_DEBOUNCE_MS);
+  }
+
+  async #saveRotation() {
+    this.#rotationTimer = null;
+    if (!this.config) return;
+    const rotation = $state.snapshot(this.config.rotation as unknown) as Rotation;
+    try {
+      await api.setRotation(rotation);
+      if (this.#savedConfig) this.#savedConfig.rotation = rotation;
+      if (!this.#rotationTimer && !this.#saveTimer) this.saveState = 'saved';
+      // A schedule may have changed what is on the desktop.
+      await this.poll();
+    } catch (error) {
+      if (this.#savedConfig) this.config.rotation = structuredClone(this.#savedConfig.rotation);
+      this.saveState = 'error';
+      toast('error', t('settings.saveFailed', { error: errorMessage(error) }));
+    }
+  }
+
+  /** Moves on to the next wallpaper of the playlist. */
+  async nextWallpaper() {
+    try {
+      await api.nextWallpaper();
+    } catch (error) {
+      toast('error', errorMessage(error));
+    }
+    await this.poll();
   }
 
   /** Changes one property of a wallpaper; the wallpaper on the desktop follows right away. */

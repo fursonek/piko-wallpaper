@@ -6,6 +6,7 @@
   import { setBackdrop, setTheme, theme, type Backdrop, type ThemePreference } from '../theme.svelte';
   import type { Playback, RuleAction } from '../types';
   import ClockSettings from './ClockSettings.svelte';
+  import RotationSettings from './RotationSettings.svelte';
   import EngineOffline from './EngineOffline.svelte';
   import Segmented from './Segmented.svelte';
   import Switch from './Switch.svelte';
@@ -156,6 +157,8 @@
         {/if}
       </div>
     {:else}
+      <RotationSettings rotation={config.rotation} />
+
       <ClockSettings clock={config.clock} />
 
       <section class="flex flex-col gap-2">

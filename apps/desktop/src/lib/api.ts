@@ -8,6 +8,7 @@ import { convertFileSrc, invoke, isTauri } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type {
   Clock,
+  Rotation,
   Config,
   DownloadProgress,
   FitMode,
@@ -52,6 +53,9 @@ export const api = {
   /** `monitor: null` changes every monitor. */
   setFit: (fit: FitMode, monitor: string | null) => call<void>('set_fit', { fit, monitor }),
   setClock: (clock: Clock) => call<void>('set_clock', { clock }),
+  setRotation: (rotation: Rotation) => call<void>('set_rotation', { rotation }),
+  /** Moves on to the next wallpaper of the playlist. */
+  nextWallpaper: () => call<void>('next_wallpaper'),
   /** Sets one property of a wallpaper; `null` puts it back to its default. */
   setProperty: (wallpaper: string, name: string, value: TomlValue | null) =>
     call<void>('set_property', { wallpaper, name, value }),
