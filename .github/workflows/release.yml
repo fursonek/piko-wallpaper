@@ -44,9 +44,13 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # Builds the engine and CLI, the frontend, the app, and bundles all of it.
+      # The release config also signs the installer for the in-app updater.
       - name: Build installer
         working-directory: apps/desktop
-        run: pnpm tauri build
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ""
+        run: pnpm tauri build --config src-tauri/tauri.release.conf.json
 
       - name: Checksum
         shell: pwsh
@@ -57,10 +61,34 @@ jobs:
             "$hash  $($_.Name)" | Out-File -Encoding ascii "$($_.Name).sha256"
           }
 
+      # What installed copies read to learn about this version. GitHub turns the spaces of an
+      # uploaded file name into dots, so the address is written that way.
+      - name: Update manifest
+        shell: pwsh
+        working-directory: apps/desktop/src-tauri/target/release/bundle/nsis
+        run: |
+          $version = (Get-Content ../../../../tauri.conf.json -Raw | ConvertFrom-Json).version
+          $installer = Get-ChildItem *-setup.exe | Select-Object -First 1
+          $asset = $installer.Name -replace ' ', '.'
+          $manifest = [ordered]@{
+            version   = $version
+            pub_date  = (Get-Date).ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ")
+            platforms = [ordered]@{
+              "windows-x86_64" = [ordered]@{
+                signature = (Get-Content "$($installer.Name).sig" -Raw).Trim()
+                url       = "https://github.com/$env:GITHUB_REPOSITORY/releases/download/v$version/$asset"
+              }
+            }
+          }
+          $manifest | ConvertTo-Json -Depth 4 | Out-File -Encoding utf8NoBOM latest.json
+          Get-Content latest.json
+
       - uses: actions/upload-artifact@v7
         with:
           name: installer
-          path: apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe*
+          path: |
+            apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe*
+            apps/desktop/src-tauri/target/release/bundle/nsis/latest.json
           if-no-files-found: error
 
       - name: Create draft release
@@ -69,5 +97,6 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          $files = Get-ChildItem apps/desktop/src-tauri/target/release/bundle/nsis/*-setup.exe*
+          $nsis = "apps/desktop/src-tauri/target/release/bundle/nsis"
+          $files = @(Get-ChildItem "$nsis/*-setup.exe*") + (Get-Item "$nsis/latest.json")
           gh release create $env:GITHUB_REF_NAME $files --draft --verify-tag --title "Piko Wallpaper $($env:GITHUB_REF_NAME.TrimStart('v'))" --notes "See CHANGELOG.md."

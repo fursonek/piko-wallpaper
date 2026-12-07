@@ -266,6 +266,12 @@ export async function mockInvoke(command: string, args: Record<string, unknown>)
       config = { ...config, properties };
       return null;
     }
+    case 'check_update':
+      await delay(600);
+      return { version: '9.9.0', current: '0.0.0' };
+    case 'install_update':
+      await delay(1500);
+      throw 'mock: there is no installer here';
     case 'set_rotation':
       config = { ...config, rotation: clone(args.rotation as Config['rotation']) };
       return null;

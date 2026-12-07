@@ -2,6 +2,7 @@
 
 mod daemon;
 pub mod online;
+mod update;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -331,6 +332,7 @@ pub fn run() {
         // Must be the first plugin: a second launch focuses the existing window and exits.
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| focus_main(app)))
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(Shared::default())
         .manage(Arc::new(online::Http::default()))
         // The window starts hidden and is shown once the page has loaded, avoiding a flash
@@ -363,6 +365,8 @@ pub fn run() {
             online_add,
             open_external,
             ensure_daemon,
+            update::check_update,
+            update::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Piko Wallpaper");

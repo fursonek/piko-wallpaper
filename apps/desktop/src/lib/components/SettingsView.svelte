@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { Check, ChevronDown, CircleAlert, LoaderCircle, Monitor, Moon, Plus, Sun, X } from '@lucide/svelte';
+  import { Check, ChevronDown, CircleAlert, Download, LoaderCircle, Monitor, Moon, Plus, RefreshCw, Sun, X } from '@lucide/svelte';
   import { app } from '../app.svelte';
   import { LANGUAGES, t } from '../i18n.svelte';
-  import { inTauri } from '../api';
+  import { APP_VERSION, api, inTauri } from '../api';
+  import { updates } from '../update.svelte';
   import { setBackdrop, setTheme, theme, type Backdrop, type ThemePreference } from '../theme.svelte';
   import type { Playback, RuleAction } from '../types';
   import ClockSettings from './ClockSettings.svelte';
@@ -274,14 +275,61 @@
 
     <section class="flex flex-col gap-2">
       <h2 class="label-caps px-1">{t('settings.about')}</h2>
-      <div class="card flex items-center gap-3 px-4 py-3.5">
-        <img src="/icon.png" alt="" class="h-9 w-9 rounded-lg" draggable="false" />
-        <div class="min-w-0 text-[12.5px]">
-          <div class="font-medium">{t('app.name')} 0.1.0</div>
-          <div class="text-faint">
-            {#if app.status}{t('settings.engineVersion', { version: app.status.version, protocol: app.status.protocol })}{' · '}{/if}{t('settings.license')}
+      <div class="card divide-y divide-line">
+        <div class="flex items-center gap-3 px-4 py-3.5">
+          <img src="/icon.png" alt="" class="h-9 w-9 rounded-lg" draggable="false" />
+          <div class="min-w-0 flex-1 text-[12.5px]">
+            <div class="font-medium">{t('app.name')} {APP_VERSION}</div>
+            <div class="text-faint">
+              {#if app.status}{t('settings.engineVersion', { version: app.status.version, protocol: app.status.protocol })}{' · '}{/if}{t('settings.license')}
+            </div>
           </div>
         </div>
+
+        <div class="flex items-center gap-6 px-4 py-3.5">
+          <div class="min-w-0 flex-1" aria-live="polite">
+            <div class="text-[13px] font-medium">
+              {#if updates.state === 'available' || updates.state === 'installing'}
+                {t('update.available', { version: updates.version ?? '' })}
+              {:else if updates.state === 'current'}
+                {t('update.current')}
+              {:else if updates.state === 'error'}
+                {t('update.checkFailed')}
+              {:else}
+                {t('update.title')}
+              {/if}
+            </div>
+            <div class="mt-0.5 text-[12px] text-faint">
+              {#if updates.state === 'available'}
+                <button type="button" class="underline decoration-line-strong underline-offset-2 hover:text-fg" onclick={() => void api.openExternal(`https://github.com/fursonek/piko-wallpaper/releases/tag/v${updates.version}`)}>
+                  {t('update.whatsNew')}
+                </button>
+              {:else if updates.state === 'installing'}
+                {t('update.installing')}
+              {:else if updates.state === 'error'}
+                {updates.error}
+              {:else}
+                {t('update.hint')}
+              {/if}
+            </div>
+          </div>
+          {#if updates.state === 'available' || updates.state === 'installing'}
+            <button type="button" class="btn btn-primary" disabled={updates.state === 'installing'} onclick={() => void updates.install()}>
+              {#if updates.state === 'installing'}<LoaderCircle size={14} class="animate-spin" />{:else}<Download size={14} />{/if}
+              {t('update.install')}
+            </button>
+          {:else}
+            <button type="button" class="btn btn-secondary" disabled={updates.state === 'checking'} onclick={() => void updates.check()}>
+              <RefreshCw size={14} class={updates.state === 'checking' ? 'animate-spin' : ''} />
+              {t('update.check')}
+            </button>
+          {/if}
+        </div>
+
+        {#snippet autoUpdateControl()}
+          <Switch label={t('update.auto')} checked={updates.auto} onchange={(v) => updates.setAuto(v)} />
+        {/snippet}
+        {@render row(t('update.auto'), t('update.autoHint'), autoUpdateControl)}
       </div>
     </section>
   </div>

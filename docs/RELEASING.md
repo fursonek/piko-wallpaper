@@ -37,6 +37,11 @@ Releases are built by GitHub Actions. Pushing a tag `vX.Y.Z` runs
 checksum, to a draft GitHub release. Review the draft, paste the changelog section into it and
 publish.
 
+The draft also carries `latest.json` and a `.sig` file. Installed copies of the app read
+`latest.json` from the newest published release to find out that an update exists, so
+publishing the draft is what offers the version to everyone. A draft or a pre-release is not
+offered.
+
 To build the same installer locally:
 
 ```sh
@@ -45,8 +50,31 @@ pnpm install
 pnpm tauri build
 ```
 
+A local build is not signed for the updater. That only matters for a build you intend to
+publish; see the next section.
+
 The result is `apps/desktop/src-tauri/target/release/bundle/nsis/Piko Wallpaper_X.Y.Z_x64-setup.exe`.
 It contains the app, the engine and the CLI.
+
+## The update key
+
+The app only installs an update whose signature matches the public key in
+`plugins.updater.pubkey` of `tauri.conf.json`. The private half is the repository secret
+`TAURI_SIGNING_PRIVATE_KEY`, and the release workflow signs with it by building with
+`--config src-tauri/tauri.release.conf.json`.
+
+Keep a copy of the private key somewhere safe outside the repository. If it is lost, no
+installed copy can be updated any more: users would have to download a new installer by
+hand. If it leaks, replace the pair with `pnpm tauri signer generate`, and note that copies
+with the old public key will not accept the new signatures either.
+
+This key is separate from Windows code signing below. It protects updates; it does nothing
+about SmartScreen.
+
+Manual check for a release: install the previous version, publish the new one, open
+Settings, press "Check now" and then "Update and restart". The app closes, the installer
+runs without questions, and the app comes back on the new version with the wallpaper
+showing.
 
 ## Code signing
 

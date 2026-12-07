@@ -13,11 +13,13 @@
   import { fade, fly } from 'svelte/transition';
   import { cubicOut } from 'svelte/easing';
   import { duration } from './lib/theme.svelte';
+  import { updates } from './lib/update.svelte';
 
   let dragging = $state(false);
 
   onMount(() => {
     void app.init();
+    updates.init();
     if (!inTauri) return;
     // Native drag and drop gives real filesystem paths, files and folders alike.
     const unlisten = getCurrentWebview().onDragDropEvent((event) => {

@@ -23,6 +23,10 @@ import type {
 
 export const inTauri = isTauri();
 
+declare const __APP_VERSION__: string;
+/** Version of the app, from package.json. */
+export const APP_VERSION = __APP_VERSION__;
+
 const mock = !inTauri && import.meta.env.DEV ? await import('./mock') : null;
 
 type Args = Record<string, unknown>;
@@ -64,6 +68,10 @@ export const api = {
   /** Names of the installed fonts the clock can use. */
   listFonts: () => call<string[]>('list_fonts'),
   /** Searches one source of wallpapers. */
+  /** Looks for a newer version of the app; `null` when this is the newest. */
+  checkUpdate: () => call<{ version: string; current: string } | null>('check_update'),
+  /** Downloads and installs the newer version; the app restarts. */
+  installUpdate: () => call<void>('install_update'),
   onlineSearch: (query: OnlineQuery) => call<OnlinePage>('online_search', { query }),
   /** Downloads a search result and adds it to the library. */
   onlineAdd: (item: OnlineItem, variant: number) => call<WallpaperEntry>('online_add', { item, variant }),

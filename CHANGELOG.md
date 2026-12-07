@@ -9,6 +9,10 @@ format and the IPC protocol.
 
 ### Added
 
+- Updates from inside the app. Settings shows when a newer version is out and installs it
+  with one click; the download is only run if its signature matches the key built into the
+  app. The check at startup can be switched off. Versions up to 0.2.0 do not have this and
+  need the new installer once.
 - Playlists and a schedule. The engine can move on to the next wallpaper every so many
   minutes, in order or at random, or show a given wallpaper from a given time of day. It
   waits while wallpapers are paused, so nothing is loaded behind a fullscreen game. Both
@@ -19,6 +23,10 @@ format and the IPC protocol.
 - Discover: Coverr as a source of stock videos, through its API and with the user's own free
   key. It has not been run against the live service yet. The Coverr logo in the app is
   theirs and is shown because their API terms ask for it.
+
+### Fixed
+
+- The About box showed version 0.1.0 whatever version was installed.
 
 ## [0.2.0] - 2026-12-07
 

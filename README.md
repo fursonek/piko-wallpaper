@@ -188,8 +188,9 @@ with an icon in the notification area, and you quit it from there.
 
 ### Where Discover gets wallpapers
 
-The app only goes online when you search or download something. The engine itself never
-touches the network.
+The app only goes online when you search or download something, and to ask GitHub whether a
+newer version exists (this can be switched off in Settings). The engine itself never touches
+the network.
 
 | Source | What you get | Notes |
 |---|---|---|
@@ -304,7 +305,8 @@ Next (0.2 to 0.3):
 - [ ] Web wallpapers in a sandbox
 - [x] Playlists and schedules
 - [ ] `.piko` packages and an online gallery
-- [ ] Signed releases, automatic updates and a winget package
+- [x] Automatic updates
+- [ ] Signed releases and a winget package
 
 Later:
 
