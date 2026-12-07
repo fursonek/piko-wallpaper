@@ -10,7 +10,9 @@
   import { app } from '../app.svelte';
   import { discover, SOURCES } from '../discover.svelte';
   import { t, tn } from '../i18n.svelte';
-  import { duration } from '../theme.svelte';
+  import coverrOnDark from '../../assets/coverr-on-dark.svg';
+  import coverrOnLight from '../../assets/coverr-on-light.svg';
+  import { duration, theme } from '../theme.svelte';
   import DiscoverCard from './DiscoverCard.svelte';
   import EngineOffline from './EngineOffline.svelte';
   import Segmented from './Segmented.svelte';
@@ -22,6 +24,7 @@
   let keyDraft = $state('');
   let timer: ReturnType<typeof setTimeout> | null = null;
 
+  const light = $derived(theme.preference === 'light' || (theme.preference === 'system' && !theme.systemDark));
   const sourceOptions = SOURCES.map((s) => ({ value: s.id, label: s.name }));
   const suggestions = $derived(
     discover.info.kind === 'local'
@@ -99,6 +102,19 @@
             {t(`discover.note.${discover.source}`)}
           </p>
         </div>
+        {#if discover.info.credit}
+          {@const site = discover.info.credit}
+          <!-- Coverr asks apps that use its API to show its logo, linked to its site. -->
+          <button
+            type="button"
+            class="ml-auto shrink-0 rounded-md px-2 py-1.5 opacity-80 transition-opacity hover:opacity-100"
+            title={t('discover.credit', { name: discover.info.name })}
+            aria-label={t('discover.credit', { name: discover.info.name })}
+            onclick={() => api.openExternal(site)}
+          >
+            <img src={light ? coverrOnLight : coverrOnDark} alt={discover.info.name} class="h-[18px]" />
+          </button>
+        {/if}
         {#if discover.info.keyPage && !discover.needsKey}
           <button type="button" class="btn btn-ghost shrink-0 text-[12px]" onclick={() => discover.setKey(discover.source, '')}>
             <KeyRound size={13} />

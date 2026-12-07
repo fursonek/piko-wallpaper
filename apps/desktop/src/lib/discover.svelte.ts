@@ -13,6 +13,8 @@ export interface SourceInfo {
   kind: 'video' | 'image' | 'local';
   /** Where a free API key is issued, for sources that need one. */
   keyPage?: string;
+  /** The source's site, for sources that ask to be credited with their logo. */
+  credit?: string;
 }
 
 export const SOURCES: readonly SourceInfo[] = [
@@ -20,6 +22,7 @@ export const SOURCES: readonly SourceInfo[] = [
   { id: 'wallhaven', name: 'Wallhaven', kind: 'image' },
   { id: 'pexels', name: 'Pexels', kind: 'video', keyPage: 'https://www.pexels.com/api/' },
   { id: 'pixabay', name: 'Pixabay', kind: 'video', keyPage: 'https://pixabay.com/api/docs/' },
+  { id: 'coverr', name: 'Coverr', kind: 'video', keyPage: 'https://coverr.co/developers', credit: 'https://coverr.co' },
   { id: 'wallpaper-engine', name: 'Wallpaper Engine', kind: 'local' },
 ];
 

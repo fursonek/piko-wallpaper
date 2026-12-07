@@ -195,6 +195,7 @@ touches the network.
 | [Wallhaven](https://wallhaven.cc) | Still wallpapers | Public API, safe-for-work results only. |
 | [Pexels](https://www.pexels.com) | Stock videos | Needs your own free API key. |
 | [Pixabay](https://pixabay.com) | Stock videos | Needs your own free API key. |
+| [Coverr](https://coverr.co) | Stock videos | Needs your own free API key, good for 50 searches an hour. |
 | Wallpaper Engine | Video wallpapers you already have | Reads the Workshop items Steam has already downloaded. Nothing is fetched from Steam. Scene, web and application wallpapers aren't supported. |
 
 Piko Wallpaper doesn't host or redistribute any of this. The wallpapers belong to their

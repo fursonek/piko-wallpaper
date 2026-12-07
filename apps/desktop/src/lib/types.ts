@@ -234,7 +234,7 @@ export interface ImportOutcome {
 // ---------------------------------------------------------------- online sources (src-tauri/src/online)
 
 /** `online::Source`, `rename_all = "kebab-case"`. */
-export type OnlineSource = 'motionbgs' | 'wallhaven' | 'pexels' | 'pixabay' | 'wallpaper-engine';
+export type OnlineSource = 'motionbgs' | 'wallhaven' | 'pexels' | 'pixabay' | 'coverr' | 'wallpaper-engine';
 
 export interface OnlineVariant {
   label: string;

@@ -5,6 +5,14 @@ All notable changes to Piko Wallpaper are recorded here. The format follows
 [Semantic Versioning](https://semver.org/). Until 1.0, minor versions may break the wallpaper
 format and the IPC protocol.
 
+## [Unreleased]
+
+### Added
+
+- Discover: Coverr as a source of stock videos, through its API and with the user's own free
+  key. It has not been run against the live service yet. The Coverr logo in the app is
+  theirs and is shown because their API terms ask for it.
+
 ## [0.2.0] - 2026-12-07
 
 ### Added

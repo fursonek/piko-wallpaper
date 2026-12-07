@@ -4,6 +4,7 @@
 //! All network access of Piko Wallpaper happens here, in the desktop app, and only when the
 //! user searches or downloads. The engine never talks to the network.
 
+mod coverr;
 mod http;
 mod motionbgs;
 mod pexels;
@@ -26,6 +27,7 @@ pub enum Source {
     Wallhaven,
     Pexels,
     Pixabay,
+    Coverr,
     /// Wallpapers the user subscribed to in Wallpaper Engine, read from the Steam folder.
     WallpaperEngine,
 }
@@ -103,6 +105,7 @@ pub fn search(http: &Http, query: &Query) -> Result<Page, String> {
         Source::Wallhaven => wallhaven::search(http, text, cursor),
         Source::Pexels => pexels::search(http, text, cursor, key.ok_or(NO_KEY)?),
         Source::Pixabay => pixabay::search(http, text, cursor, key.ok_or(NO_KEY)?),
+        Source::Coverr => coverr::search(http, text, cursor, key.ok_or(NO_KEY)?),
         Source::WallpaperEngine => Ok(wallpaper_engine::search(text, cursor)),
     }
 }
@@ -117,6 +120,7 @@ fn allowed_hosts(source: Source) -> &'static [&'static str] {
         Source::Wallhaven => &["wallhaven.cc"],
         Source::Pexels => &["pexels.com"],
         Source::Pixabay => &["pixabay.com"],
+        Source::Coverr => &["coverr.co"],
         Source::WallpaperEngine => &[],
     }
 }
