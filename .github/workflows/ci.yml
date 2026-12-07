@@ -22,7 +22,7 @@ jobs:
     name: Rust (Windows)
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # Installs the toolchain from rust-toolchain.toml (stable + rustfmt + clippy).
       - uses: dtolnay/rust-toolchain@stable
@@ -49,7 +49,7 @@ jobs:
         # The app is its own workspace with its own lockfile, so it is checked separately.
         manifest: [Cargo.toml, apps/desktop/src-tauri/Cargo.toml]
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
         with:
           command: check
@@ -63,7 +63,7 @@ jobs:
       run:
         working-directory: apps/desktop
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
 
       # Skip gracefully while parts of the desktop app do not exist yet.
       - name: Detect project layout
