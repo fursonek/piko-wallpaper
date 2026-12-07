@@ -1,6 +1,6 @@
 use std::path::PathBuf;
 
-use piko_core::config::{General, Playback};
+use piko_core::config::{Clock, General, Playback};
 use piko_core::{Config, FitMode, ImportMeta, WallpaperEntry};
 use serde::{Deserialize, Serialize};
 
@@ -60,6 +60,10 @@ pub enum Request {
     SetFit {
         fit: FitMode,
         monitor: Option<String>,
+    },
+    /// Replace the settings of the clock drawn over the wallpaper.
+    SetClock {
+        clock: Clock,
     },
     /// Stop the daemon.
     Shutdown,

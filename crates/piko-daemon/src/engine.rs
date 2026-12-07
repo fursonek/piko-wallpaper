@@ -17,6 +17,7 @@ use piko_rules::{Action, RuleEngine};
 use piko_video::{VideoOptions, VideoPlayer};
 
 use crate::Command;
+use crate::clock::ClockOverlay;
 use crate::tray::{Tray, TrayAction};
 
 /// How often system state (monitors, shell, playback rules) is re-evaluated.
@@ -66,6 +67,9 @@ pub struct Engine {
     tray: Option<Tray>,
     /// Shader wallpapers whose thumbnail could not be rendered; not retried.
     preview_failures: HashSet<String>,
+    clock: ClockOverlay,
+    /// When the clock next changes; `None` while it is switched off.
+    clock_due: Option<Instant>,
 }
 
 /// Frame counters since the last tick, for debug logging.
@@ -100,6 +104,8 @@ impl Engine {
             config,
             tray: None,
             preview_failures: HashSet::new(),
+            clock: ClockOverlay::default(),
+            clock_due: None,
         };
         engine.rebuild_slots();
         Ok(engine)
@@ -134,19 +140,25 @@ impl Engine {
                 self.tick();
                 next_tick = now + TICK;
             }
+            if self.clock_due.is_some_and(|due| now >= due) {
+                self.update_clock();
+            }
+            // Whatever comes first: the next tick or the next change of the clock.
+            let wake = self.clock_due.map_or(next_tick, |due| due.min(next_tick));
 
             match self.render_due(Instant::now()) {
                 // Animating: sleep precisely until the next frame (std uses a high-resolution
                 // timer), bounded so IPC stays responsive.
                 Some(due) => {
                     let wait = due.saturating_duration_since(Instant::now());
-                    std::thread::sleep(wait.min(Duration::from_millis(20)));
+                    let until_wake = wake.saturating_duration_since(Instant::now());
+                    std::thread::sleep(wait.min(Duration::from_millis(20)).min(until_wake));
                 }
                 // Idle: block until a message, an IPC command (which posts a wake-up) or the
                 // next tick. This is where the daemon spends its time when nothing animates.
-                None => piko_platform::wait_for_messages(
-                    next_tick.saturating_duration_since(Instant::now()),
-                ),
+                None => {
+                    piko_platform::wait_for_messages(wake.saturating_duration_since(Instant::now()))
+                }
             }
         }
         Ok(())
@@ -186,6 +198,10 @@ impl Engine {
             }
         }
         self.update_states();
+        // Also notices a taskbar that moved and overlay windows the shell destroyed.
+        if self.config.clock.enabled {
+            self.update_clock();
+        }
 
         let stats = std::mem::take(&mut self.stats);
         if stats.frames > 0 {
@@ -245,11 +261,19 @@ impl Engine {
 
     fn rebuild_slots(&mut self) {
         // Drop every window first: after an Explorer restart the old parents are gone.
+        self.clock.reset();
         self.slots = piko_platform::monitors()
             .into_iter()
             .map(|monitor| Slot { monitor, active: None, state: PlaybackState::Idle, fps_cap: 0 })
             .collect();
         self.apply_config();
+    }
+
+    /// Redraws the clock if it changed and schedules its next update.
+    fn update_clock(&mut self) {
+        let monitors: Vec<MonitorInfo> = self.slots.iter().map(|s| s.monitor.clone()).collect();
+        self.clock_due =
+            self.clock.update(&self.config.clock, &monitors).map(|wait| Instant::now() + wait);
     }
 
     /// Makes every monitor show what the config says. Failures are logged, not returned.
@@ -283,6 +307,9 @@ impl Engine {
             self.gpu = None;
         }
         self.update_states();
+        // New wallpaper windows are created on top of their siblings; the clock goes above.
+        self.update_clock();
+        self.clock.raise();
     }
 
     fn gpu(&mut self) -> anyhow::Result<Arc<Gpu>> {
@@ -469,6 +496,11 @@ impl Engine {
             }
             Request::SetFit { fit, monitor } => {
                 self.set_fit(monitor.as_deref(), fit)?;
+                self.save_and_apply()?;
+                Response::Ok
+            }
+            Request::SetClock { clock } => {
+                self.config.clock = clock.sanitized();
                 self.save_and_apply()?;
                 Response::Ok
             }

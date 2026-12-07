@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+piko-clock.workspace = true
 piko-core.workspace = true
 piko-ipc.workspace = true
 piko-platform.workspace = true

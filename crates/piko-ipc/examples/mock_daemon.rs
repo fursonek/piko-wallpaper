@@ -171,6 +171,10 @@ fn handle(state: &mut State, request: Request) -> Response {
             }
             Response::Ok
         }
+        Request::SetClock { clock } => {
+            state.config.clock = clock.sanitized();
+            Response::Ok
+        }
         Request::Shutdown => Response::Ok,
     }
 }

@@ -119,6 +119,10 @@ fn handle(state: &Mutex<State>, library: &Library, request: Request) -> Response
             }
             Response::Ok
         }
+        Request::SetClock { clock } => {
+            state.config.clock = clock;
+            Response::Ok
+        }
         Request::Shutdown => {
             std::thread::spawn(|| {
                 std::thread::sleep(std::time::Duration::from_millis(100));

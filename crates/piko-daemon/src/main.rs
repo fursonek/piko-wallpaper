@@ -3,6 +3,7 @@
 
 mod autostart;
 mod bundled;
+mod clock;
 mod engine;
 mod tray;
 
