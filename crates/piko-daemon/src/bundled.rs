@@ -26,6 +26,7 @@ macro_rules! bundled {
 const BUNDLED: &[Bundled] = bundled![
     "piko.aurora",
     "piko.cipher",
+    "piko.comet",
     "piko.contour",
     "piko.cumulus",
     "piko.dusk",
