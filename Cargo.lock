@@ -1404,6 +1404,7 @@ dependencies = [
  "piko-render",
  "piko-rules",
  "piko-video",
+ "toml",
  "tracing",
  "tracing-subscriber",
  "tray-icon",
