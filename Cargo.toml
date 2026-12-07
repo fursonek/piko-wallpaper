@@ -18,6 +18,7 @@ piko-ipc = { path = "crates/piko-ipc" }
 piko-platform = { path = "crates/piko-platform" }
 piko-render = { path = "crates/piko-render" }
 piko-video = { path = "crates/piko-video" }
+piko-web = { path = "crates/piko-web" }
 piko-rules = { path = "crates/piko-rules" }
 
 anyhow = "1"

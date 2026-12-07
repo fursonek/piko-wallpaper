@@ -1,0 +1,20 @@
+[package]
+name = "piko-web"
+description = "Web wallpapers for Piko Wallpaper: a sandboxed webview inside the wallpaper window"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+raw-window-handle.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+wry = { version = "0.58", default-features = false }
+
+[lints]
+workspace = true
