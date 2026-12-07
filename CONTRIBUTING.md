@@ -41,8 +41,6 @@ pnpm build         # frontend production build
 
 Useful while developing:
 
-- `PIKO_DATA_DIR=<dir>` points the daemon and CLI at a throwaway data directory (library,
-  config, logs) instead of your real one.
 - `cargo run -p piko-cli --example cli_mock_daemon` starts an in-memory stand-in daemon, so
   you can work on clients without a desktop window.
 - `PIKO_DAEMON_PATH=<exe>` tells `piko start` which daemon binary to launch.
@@ -67,7 +65,7 @@ Useful while developing:
 | `apps/desktop` | Tauri 2 + Svelte 5 UI, a client of the daemon like the CLI. |
 
 Keep dependencies pointing downwards: `piko-core` depends on nothing internal, clients depend
-on `piko-ipc`, and only the daemon depends on platform, render and video crates.
+on `piko-ipc`, and only the daemon depends on the platform, render and video crates.
 
 ## Coding standards
 
@@ -98,7 +96,7 @@ on `piko-ipc`, and only the daemon depends on platform, render and video crates.
 
 There is no CLA and no DCO sign-off. You keep the copyright of your contributions and license
 them under the licence of the files you change: GPL-3.0-or-later for the application, and
-MIT OR Apache-2.0 for `spec/`, `packages/sdk/` and `examples/`.
+MIT OR Apache-2.0 for `spec/` and `examples/`.
 
 ## Changing the wallpaper format or the IPC protocol
 

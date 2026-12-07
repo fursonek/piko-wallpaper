@@ -16,7 +16,7 @@ wallpapers, templates or tools around the format.
   desktop UI and everything else in the repository unless stated otherwise. Derivatives must
   stay open, and the licence is compatible with GPL and LGPL components we may want to use
   (for example libmpv).
-- **The wallpaper format specification (`spec/`), the creator SDK (`packages/sdk/`) and the
+- **The wallpaper format specification (`spec/`), the creator SDK (`packages/sdk/`, planned) and the
   example wallpapers (`examples/`) are licensed under MIT OR Apache-2.0.** Wallpapers and tools
   that implement or build on the format carry no copyleft obligations. The licence texts live
   in `spec/LICENSE-MIT` and `spec/LICENSE-APACHE`.
