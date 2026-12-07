@@ -12,7 +12,7 @@ Shaders, videos and images behind your desktop icons. Free and open source.
 ![Windows 10 and 11](https://img.shields.io/badge/Windows-10%20%7C%2011-6672f5)
 ![Engine written in Rust](https://img.shields.io/badge/engine-Rust-6672f5)
 
-[Install](#install) · [Features](#features) · [Piko and Wallpaper Engine](#piko-and-wallpaper-engine) · [Command line](#command-line) · [Roadmap](#roadmap)
+[Website](https://fursonek.github.io/piko-wallpaper/) · [Install](#install) · [Features](#features) · [Piko and Wallpaper Engine](#piko-and-wallpaper-engine) · [Command line](#command-line) · [Roadmap](#roadmap)
 
 <br>
 
