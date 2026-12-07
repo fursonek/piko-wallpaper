@@ -83,6 +83,7 @@ impl<'a> App<'a> {
             Command::Pause => self.pause(true),
             Command::Resume => self.pause(false),
             Command::Toggle => self.toggle(),
+            Command::Clock { state } => self.clock(&state),
             Command::Config { action: ConfigCommand::Path } => self.config_path(),
             Command::Config { action: ConfigCommand::Show } => self.config_show(),
             Command::Start => self.start(),
@@ -249,6 +250,22 @@ impl<'a> App<'a> {
             return Err(unexpected("status"));
         };
         self.pause(!status.paused)
+    }
+
+    fn clock(&mut self, state: &str) -> anyhow::Result<()> {
+        // Only the switch changes; position, style and the rest stay as configured.
+        let Response::Config(config) = self.call_quiet(Request::GetConfig)? else {
+            return Err(unexpected("config"));
+        };
+        let mut clock = config.clock;
+        clock.enabled = match state {
+            "on" => true,
+            "off" => false,
+            _ => !clock.enabled,
+        };
+        let enabled = clock.enabled;
+        self.call(Request::SetClock { clock })?;
+        self.say(if enabled { "Clock shown." } else { "Clock hidden." })
     }
 
     fn config_path(&mut self) -> anyhow::Result<()> {
@@ -463,6 +480,23 @@ mod tests {
         let mut h = Harness::running(vec![status(true), Response::Ok]);
         assert_eq!(h.run(false, Command::Toggle).unwrap(), "Resumed.\n");
         assert_eq!(h.requests(), vec![Request::Status, Request::Resume]);
+    }
+
+    #[test]
+    fn clock_switch_keeps_the_other_settings() {
+        use piko_core::config::{Clock, ClockPosition};
+        let mut config = piko_core::Config::default();
+        config.clock.position = ClockPosition::BottomRight;
+        let mut h = Harness::running(vec![Response::Config(Box::new(config)), Response::Ok]);
+        let cmd = Command::Clock { state: "toggle".into() };
+        assert_eq!(
+            h.run(false, cmd).unwrap(),
+            "Clock shown.
+"
+        );
+        let expected =
+            Clock { enabled: true, position: ClockPosition::BottomRight, ..Default::default() };
+        assert_eq!(h.requests(), vec![Request::GetConfig, Request::SetClock { clock: expected }]);
     }
 
     #[test]

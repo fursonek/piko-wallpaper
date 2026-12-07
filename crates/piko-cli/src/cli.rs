@@ -86,6 +86,12 @@ pub enum Command {
     /// Pause when playing, resume when paused.
     Toggle,
 
+    /// Show or hide the clock drawn over the wallpaper. Its look is set in the app.
+    Clock {
+        #[arg(value_parser = ["on", "off", "toggle"])]
+        state: String,
+    },
+
     /// Inspect the configuration.
     Config {
         #[command(subcommand)]
