@@ -33,6 +33,7 @@ const BUNDLED: &[Bundled] = bundled![
     "piko.dusk",
     "piko.ember",
     "piko.fireflies",
+    "piko.fireworks",
     "piko.flow",
     "piko.lantern",
     "piko.lava",
