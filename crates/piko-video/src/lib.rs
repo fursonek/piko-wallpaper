@@ -14,12 +14,17 @@
 //!   (video processor blit, YUV→RGB on the GPU) straight into the back buffer, then presented
 //!   with vsync. Frames are only presented when the engine reports a *new* frame, so a 30 fps
 //!   video costs 30 presents per second regardless of the monitor refresh rate.
+//! * **Sharing**: windows that show the same file on the same GPU share one engine, device and
+//!   render thread. The file is decoded once and each new frame is transferred into every
+//!   window's swapchain, so the same video on three monitors costs one decoder, plays in sync
+//!   and, with sound on, is heard once.
 //! * **Pacing**: a dedicated render thread waits on the DWM compositor clock
 //!   (`DCompositionWaitForCompositorClock`, Windows 11) or, when that is not available, on the
 //!   output's vblank, then calls `IMFMediaEngine::OnVideoStreamTick`.
-//! * **Pause**: the engine is paused and the render thread blocks on an event with no timeout,
-//!   so it uses no CPU or GPU. The last frame stays on screen because the flip-model swapchain
-//!   keeps showing the last presented buffer.
+//! * **Pause**: each window pauses on its own; the last frame stays on screen because the
+//!   flip-model swapchain keeps showing the last presented buffer. Once every window of a file
+//!   is paused, the engine is paused and the render thread blocks on an event with no timeout,
+//!   so it uses no CPU or GPU.
 //! * **Looping**: the engine's own loop flag. No frame is presented until the first frame after
 //!   the loop point is ready, so there is never a black frame; at worst the last frame is held
 //!   for one extra frame interval.
@@ -33,13 +38,15 @@
 //! * [`VideoPlayer`] is `Send + Sync`. Every method is a cheap message to the player's render
 //!   thread (plus reads of shared state) and never blocks on decoding or presentation, except
 //!   [`VideoPlayer::open`] (creates the device and swapchain and waits for the engine: ~30–70 ms;
-//!   the first frame follows ~200 ms later, asynchronously) and `Drop` (waits until the engine,
-//!   swapchain and device are released: ~2–15 ms).
+//!   the first frame follows ~200 ms later, asynchronously; joining a file that is already
+//!   playing only creates the swapchain) and `Drop` (waits until the window's swapchain, and
+//!   with the file's last window the engine and device, are released: ~2–15 ms).
 //! * [`VideoPlayer::open`] must be called on the thread that owns the window (it creates the
 //!   swapchain for the window there, which is the thread DXGI expects). All other methods can be
 //!   called from any thread.
-//! * The player owns one render thread. That thread initialises COM (multithreaded apartment)
-//!   for itself, so the caller's COM state does not matter. Media Foundation is started through a
+//! * Each file being played has one render thread, shared by its players. That thread
+//!   initialises COM (multithreaded apartment) for itself, so the caller's COM state does not
+//!   matter. Media Foundation is started through a
 //!   process-wide reference count (`MFStartup` on first use); after the last player is dropped it
 //!   stays started for 5 s before `MFShutdown` (which alone takes ~200 ms), so switching from one
 //!   video wallpaper to the next does not pay for a shutdown and restart. That tail runs on the
@@ -51,8 +58,9 @@
 //!
 //! Errors known at open time (missing file, no usable GPU, invalid window) are returned by
 //! [`VideoPlayer::open`]. Errors found while playing (unsupported codec, decode errors, device
-//! removal) are stored and returned by [`VideoPlayer::take_error`]; after such an error the
-//! player stops rendering and the caller should drop it and, if appropriate, open a new one.
+//! removal) are stored and returned by [`VideoPlayer::take_error`] of every player of the file;
+//! after such an error they stop rendering and the caller should drop them and, if
+//! appropriate, open new ones (which start a new decoder).
 
 use std::fmt;
 use std::path::{Path, PathBuf};

@@ -1,13 +1,13 @@
 //! Windows backend: Media Foundation `IMFMediaEngine` (frame-server mode, D3D11 hardware
-//! decoding) presenting into a flip-model DXGI swapchain on the caller's window.
+//! decoding) presenting into flip-model DXGI swapchains on the callers' windows.
 //!
 //! See the crate documentation for the design and threading model.
 
 use std::ffi::c_void;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender, SyncSender};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError, Weak};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -79,13 +79,12 @@ const E_PATH_NOT_FOUND: HRESULT = HRESULT(0x8007_0003_u32 as i32);
 // Public-facing player handle
 // ---------------------------------------------------------------------------------------------
 
+/// One window showing a video. Every window that shows the same file on the same GPU is an
+/// output of one [`Source`], which decodes the file once for all of them.
 pub(crate) struct Player {
-    tx: Sender<Msg>,
-    wake: Arc<Event>,
-    shared: Arc<Shared>,
-    thread: Option<JoinHandle<()>>,
-    /// Disconnects once the render thread has released the engine, swapchain and device.
-    released: Mutex<Receiver<()>>,
+    source: Arc<Source>,
+    id: u64,
+    output: Arc<OutputShared>,
 }
 
 impl Player {
@@ -99,16 +98,139 @@ impl Player {
         if hwnd.is_invalid() || !unsafe { IsWindow(Some(hwnd)) }.as_bool() {
             return Err(VideoError::InvalidWindow);
         }
-        // Created on the caller's (window-owning) thread, then moved to the render thread.
-        let gfx = Graphics::new(hwnd, options.gpu)?;
+        // SAFETY: plain DXGI factory creation and adapter enumeration.
+        let adapter = unsafe {
+            let factory: IDXGIFactory1 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0))
+                .map_err(|e| device_error("creating a DXGI factory", &e))?;
+            pick_adapter(&factory, hwnd, options.gpu)
+        };
+        let key = SourceKey {
+            path: path.to_path_buf(),
+            looping: options.looping,
+            adapter: adapter.as_ref().map_or(0, adapter_luid),
+        };
+        let source = {
+            let mut sources = SOURCES.lock().unwrap_or_else(PoisonError::into_inner);
+            sources.retain(|(_, source)| source.strong_count() > 0);
+            let running = sources
+                .iter()
+                .filter(|(k, _)| *k == key)
+                .filter_map(|(_, source)| source.upgrade())
+                .find(|source| !source.shared.failed.load(Ordering::Relaxed));
+            match running {
+                Some(source) => source,
+                None => {
+                    let source = Arc::new(Source::start(adapter.as_ref(), path, options)?);
+                    sources.push((key, Arc::downgrade(&source)));
+                    source
+                }
+            }
+        };
+        let (id, output) = source.attach(hwnd, options)?;
+        Ok(Self { source, id, output })
+    }
 
+    pub(crate) fn play(&self) -> Result<(), VideoError> {
+        self.source.send(Msg::Play(self.id))
+    }
+
+    pub(crate) fn pause(&self) -> Result<(), VideoError> {
+        self.source.send(Msg::Pause(self.id))
+    }
+
+    pub(crate) fn set_volume(&self, volume: f32) {
+        let _ = self.source.send(Msg::Volume(volume));
+    }
+
+    pub(crate) fn set_fit(&self, fit: FitMode) {
+        let _ = self.source.send(Msg::Fit(self.id, fit));
+    }
+
+    pub(crate) fn resize(&self, width: u32, height: u32) {
+        let _ = self.source.send(Msg::Resize(self.id, width, height));
+    }
+
+    pub(crate) fn video_size(&self) -> Option<(u32, u32)> {
+        *self.source.shared.video_size.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The source's error, handed to each of its windows once.
+    pub(crate) fn take_error(&self) -> Option<VideoError> {
+        if self.output.error_taken.load(Ordering::Relaxed) {
+            return None;
+        }
+        let error = self.source.shared.error.lock().unwrap_or_else(PoisonError::into_inner).clone();
+        if error.is_some() {
+            self.output.error_taken.store(true, Ordering::Relaxed);
+        }
+        error
+    }
+
+    pub(crate) fn stats(&self) -> VideoStats {
+        VideoStats {
+            frames_presented: self.output.frames.load(Ordering::Relaxed),
+            loops: self.source.shared.loops.load(Ordering::Relaxed),
+            playing: self.output.playing.load(Ordering::Relaxed),
+        }
+    }
+}
+
+impl Drop for Player {
+    fn drop(&mut self) {
+        // Wait until the swapchain on this window is released: the window may be destroyed
+        // right after this returns. Dropping `source` afterwards stops the decoder when this
+        // was its last window.
+        let (done, detached) = mpsc::sync_channel(1);
+        if self.source.send(Msg::Detach(self.id, done)).is_ok() {
+            let _ = detached.recv();
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Sources: one decoder per file and GPU
+// ---------------------------------------------------------------------------------------------
+
+/// What makes two windows able to share a decoder.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct SourceKey {
+    path: PathBuf,
+    looping: bool,
+    /// LUID of the preferred adapter, `0` for the system default.
+    adapter: i64,
+}
+
+/// Sources that are running, so a second window with the same file joins the first one.
+static SOURCES: Mutex<Vec<(SourceKey, Weak<Source>)>> = Mutex::new(Vec::new());
+
+/// A decoder and its render thread, shared by every window that shows the file.
+struct Source {
+    tx: Sender<Msg>,
+    wake: Arc<Event>,
+    shared: Arc<Shared>,
+    /// For creating swapchains on the threads that own the windows.
+    device: SharedDevice,
+    next_id: AtomicU64,
+    thread: Option<JoinHandle<()>>,
+    /// Disconnects once the render thread has released the engine, swapchains and device.
+    released: Mutex<Receiver<()>>,
+}
+
+impl Source {
+    fn start(
+        adapter: Option<&IDXGIAdapter1>,
+        path: &Path,
+        options: VideoOptions,
+    ) -> Result<Self, VideoError> {
+        // SAFETY: plain device creation with a valid (or no) adapter.
+        let device = unsafe { create_video_device(adapter)? };
         let wake = Arc::new(Event::new()?);
         let shared = Arc::new(Shared::default());
         let (tx, rx) = mpsc::channel();
         let (ready_tx, ready_rx) = mpsc::sync_channel(1);
         let (released_tx, released_rx) = mpsc::sync_channel::<()>(0);
         let ctx = ThreadContext {
-            gfx: SendCell(gfx),
+            device: SendCell(device.clone()),
             path: path.to_path_buf(),
             options,
             rx,
@@ -131,6 +253,8 @@ impl Player {
                 tx,
                 wake,
                 shared,
+                device: SharedDevice(device),
+                next_id: AtomicU64::new(0),
                 thread: Some(thread),
                 released: Mutex::new(released_rx),
             }),
@@ -152,50 +276,40 @@ impl Player {
         Ok(())
     }
 
-    pub(crate) fn play(&self) -> Result<(), VideoError> {
-        self.send(Msg::Play)
-    }
-
-    pub(crate) fn pause(&self) -> Result<(), VideoError> {
-        self.send(Msg::Pause)
-    }
-
-    pub(crate) fn set_volume(&self, volume: f32) {
-        let _ = self.send(Msg::Volume(volume));
-    }
-
-    pub(crate) fn set_fit(&self, fit: FitMode) {
-        let _ = self.send(Msg::Fit(fit));
-    }
-
-    pub(crate) fn resize(&self, width: u32, height: u32) {
-        let _ = self.send(Msg::Resize(width, height));
-    }
-
-    pub(crate) fn video_size(&self) -> Option<(u32, u32)> {
-        *self.shared.video_size.lock().unwrap_or_else(PoisonError::into_inner)
-    }
-
-    pub(crate) fn take_error(&self) -> Option<VideoError> {
-        self.shared.error.lock().unwrap_or_else(PoisonError::into_inner).take()
-    }
-
-    pub(crate) fn stats(&self) -> VideoStats {
-        VideoStats {
-            frames_presented: self.shared.frames.load(Ordering::Relaxed),
-            loops: self.shared.loops.load(Ordering::Relaxed),
-            playing: self.shared.playing.load(Ordering::Relaxed),
-        }
+    /// Adds `hwnd` as an output. Creates its swapchain here, on the thread that owns the
+    /// window, which is the thread DXGI expects.
+    fn attach(
+        &self,
+        hwnd: HWND,
+        options: VideoOptions,
+    ) -> Result<(u64, Arc<OutputShared>), VideoError> {
+        // SAFETY: the device is alive and `hwnd` was checked by the caller.
+        let (swapchain, width, height) = unsafe { create_swapchain(&self.device.0, hwnd)? };
+        let id = self.next_id.fetch_add(1, Ordering::Relaxed);
+        let shared = Arc::new(OutputShared::default());
+        let output = NewOutput {
+            id,
+            swapchain: SendCell(swapchain),
+            width,
+            height,
+            fit: options.fit,
+            fps_limit: options.fps_limit,
+            volume: options.volume,
+            shared: shared.clone(),
+        };
+        let (done, attached) = mpsc::sync_channel(1);
+        self.send(Msg::Attach(Box::new(output), done))?;
+        attached.recv().map_err(|_| VideoError::Stopped)?;
+        Ok((id, shared))
     }
 }
 
-impl Drop for Player {
+impl Drop for Source {
     fn drop(&mut self) {
         let _ = self.send(Msg::Shutdown);
-        // Wait until every graphics and media object is released (the window may be destroyed
-        // right after this returns). The render thread then only runs the final
-        // `MFShutdown`/`CoUninitialize` (MFShutdown alone can take ~200 ms), so it is detached
-        // instead of joined.
+        // Wait until every graphics and media object is released. The render thread then only
+        // runs the final `MFShutdown`/`CoUninitialize` (MFShutdown alone can take ~200 ms), so
+        // it is detached instead of joined.
         let _ = self.released.get_mut().unwrap_or_else(PoisonError::into_inner).recv();
         if let Some(thread) = self.thread.take()
             && thread.is_finished()
@@ -213,30 +327,59 @@ impl Drop for Player {
 #[derive(Default)]
 struct Shared {
     error: Mutex<Option<VideoError>>,
+    /// Set together with `error`; a failed source takes no new windows.
+    failed: AtomicBool,
     video_size: Mutex<Option<(u32, u32)>>,
-    frames: AtomicU64,
     loops: AtomicU64,
-    playing: AtomicBool,
 }
 
 impl Shared {
-    /// Keeps the first error until the caller takes it.
+    /// Keeps the first error.
     fn set_error(&self, error: VideoError) {
         tracing::error!("video playback error: {error}");
         let mut slot = self.error.lock().unwrap_or_else(PoisonError::into_inner);
         if slot.is_none() {
             *slot = Some(error);
         }
+        self.failed.store(true, Ordering::Relaxed);
     }
 }
 
+/// What a window's handle can read about its output.
+#[derive(Default)]
+struct OutputShared {
+    frames: AtomicU64,
+    playing: AtomicBool,
+    error_taken: AtomicBool,
+}
+
+/// A window to add to a source, with the swapchain already created for it.
+struct NewOutput {
+    id: u64,
+    swapchain: SendCell<IDXGISwapChain1>,
+    width: u32,
+    height: u32,
+    fit: FitMode,
+    fps_limit: u32,
+    volume: f32,
+    shared: Arc<OutputShared>,
+}
+
 enum Msg {
-    Play,
-    Pause,
+    /// Answered once the output is in place.
+    Attach(Box<NewOutput>, SyncSender<()>),
+    /// Answered once the output's swapchain is released.
+    Detach(u64, SyncSender<()>),
+    Play(u64),
+    Pause(u64),
     Volume(f32),
-    Fit(FitMode),
-    Resize(u32, u32),
-    Engine { event: MF_MEDIA_ENGINE_EVENT, param1: usize, param2: u32 },
+    Fit(u64, FitMode),
+    Resize(u64, u32, u32),
+    Engine {
+        event: MF_MEDIA_ENGINE_EVENT,
+        param1: usize,
+        param2: u32,
+    },
     Shutdown,
 }
 
@@ -278,8 +421,17 @@ impl Drop for Event {
 struct SendCell<T>(T);
 
 // SAFETY: D3D11 devices and DXGI swapchains are free-threaded. The immediate context is only
-// used by the render thread after the move; the creating thread keeps no references.
+// used by the render thread; the creating thread keeps no references to what it hands over.
 unsafe impl<T> Send for SendCell<T> {}
+
+/// The device of a source, used from the threads that own its windows to create swapchains.
+struct SharedDevice(ID3D11Device);
+
+// SAFETY: `ID3D11Device` is free-threaded; other threads only create swapchains with it and
+// never touch the immediate context.
+unsafe impl Send for SharedDevice {}
+// SAFETY: as above.
+unsafe impl Sync for SharedDevice {}
 
 // ---------------------------------------------------------------------------------------------
 // Media Foundation callback
@@ -316,120 +468,81 @@ impl IMFMediaEngineNotify_Impl for Notify_Impl {
 }
 
 // ---------------------------------------------------------------------------------------------
-// D3D11 device and swapchain
+// D3D11 device and swapchains
 // ---------------------------------------------------------------------------------------------
 
-struct Graphics {
-    device: ID3D11Device,
-    context: ID3D11DeviceContext,
-    swapchain: IDXGISwapChain1,
-    width: u32,
-    height: u32,
+/// Creates the decoding device on `adapter`, or on the default adapter when that fails.
+///
+/// # Safety
+/// `adapter` must be a valid adapter or `None`.
+unsafe fn create_video_device(adapter: Option<&IDXGIAdapter1>) -> Result<ID3D11Device, VideoError> {
+    let device_err =
+        |context: &'static str| move |e: windows::core::Error| device_error(context, &e);
+    // SAFETY: plain D3D11/DXGI calls on objects created here.
+    unsafe {
+        let device = match create_device(adapter) {
+            Ok(device) => device,
+            Err(e) if adapter.is_some() => {
+                tracing::warn!(
+                    "creating a D3D11 video device on the preferred adapter failed ({e}), using the default adapter"
+                );
+                create_device(None).map_err(device_err("creating a D3D11 video device"))?
+            }
+            Err(e) => return Err(device_err("creating a D3D11 video device")(e)),
+        };
+        // Media Foundation uses the device from its own threads.
+        if let Ok(mt) = device.cast::<ID3D11Multithread>() {
+            let _ = mt.SetMultithreadProtected(true);
+        }
+        let dxgi_device: IDXGIDevice = device.cast().map_err(device_err("querying IDXGIDevice"))?;
+        if let Ok(dev1) = dxgi_device.cast::<IDXGIDevice1>() {
+            let _ = dev1.SetMaximumFrameLatency(1);
+        }
+        if let Ok(desc) = dxgi_device.GetAdapter().and_then(|adapter| adapter.GetDesc()) {
+            tracing::info!("piko-video using GPU: {}", wide_to_string(&desc.Description));
+        }
+        Ok(device)
+    }
 }
 
-impl Graphics {
-    fn new(hwnd: HWND, preference: GpuPreference) -> Result<Self, VideoError> {
-        let device_err =
-            |context: &'static str| move |e: windows::core::Error| device_error(context, &e);
-        // SAFETY: plain DXGI/D3D11 object creation with valid arguments; out-pointers are local.
-        unsafe {
-            let factory: IDXGIFactory1 = CreateDXGIFactory2(DXGI_CREATE_FACTORY_FLAGS(0))
-                .map_err(device_err("creating a DXGI factory"))?;
-            let adapter = pick_adapter(&factory, hwnd, preference);
-            let device = match create_device(adapter.as_ref()) {
-                Ok(device) => device,
-                Err(e) if adapter.is_some() => {
-                    tracing::warn!(
-                        "creating a D3D11 video device on the preferred adapter failed ({e}), using the default adapter"
-                    );
-                    create_device(None).map_err(device_err("creating a D3D11 video device"))?
-                }
-                Err(e) => return Err(device_err("creating a D3D11 video device")(e)),
-            };
-            // Media Foundation uses the device from its own threads.
-            if let Ok(mt) = device.cast::<ID3D11Multithread>() {
-                let _ = mt.SetMultithreadProtected(true);
-            }
-            let dxgi_device: IDXGIDevice =
-                device.cast().map_err(device_err("querying IDXGIDevice"))?;
-            if let Ok(dev1) = dxgi_device.cast::<IDXGIDevice1>() {
-                let _ = dev1.SetMaximumFrameLatency(1);
-            }
-            let used_adapter =
-                dxgi_device.GetAdapter().map_err(device_err("querying the adapter"))?;
-            if let Ok(desc) = used_adapter.GetDesc() {
-                tracing::info!("piko-video using GPU: {}", wide_to_string(&desc.Description));
-            }
-            let factory2: IDXGIFactory2 =
-                used_adapter.GetParent().map_err(device_err("querying the DXGI factory"))?;
-
-            let (width, height) = client_size(hwnd);
-            let desc = DXGI_SWAP_CHAIN_DESC1 {
-                // 0 = use the window size (minimised windows report 0×0).
-                Width: width,
-                Height: height,
-                Format: DXGI_FORMAT_B8G8R8A8_UNORM,
-                SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
-                BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
-                BufferCount: 2,
-                Scaling: DXGI_SCALING_STRETCH,
-                SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
-                AlphaMode: DXGI_ALPHA_MODE_IGNORE,
-                ..Default::default()
-            };
-            let swapchain = factory2
-                .CreateSwapChainForHwnd(&device, hwnd, &desc, None, None)
-                .map_err(device_err("creating the swapchain"))?;
-            let _ = factory2
-                .MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
-            let actual = swapchain.GetDesc1().map_err(device_err("querying the swapchain"))?;
-            let context =
-                device.GetImmediateContext().map_err(device_err("getting the device context"))?;
-            Ok(Self { device, context, swapchain, width: actual.Width, height: actual.Height })
-        }
-    }
-
-    fn resize(&mut self, width: u32, height: u32) -> windows::core::Result<()> {
-        if (width, height) == (self.width, self.height) || width == 0 || height == 0 {
-            return Ok(());
-        }
-        // SAFETY: no back-buffer references are held between frames.
-        unsafe {
-            self.context.ClearState();
-            self.context.Flush();
-            self.swapchain.ResizeBuffers(
-                0,
-                width,
-                height,
-                DXGI_FORMAT_UNKNOWN,
-                DXGI_SWAP_CHAIN_FLAG(0),
-            )?;
-        }
-        self.width = width;
-        self.height = height;
-        Ok(())
-    }
-
-    /// Returns a device-lost error if the device has been removed.
-    fn device_lost(&self, hr: HRESULT) -> Option<VideoError> {
-        // SAFETY: simple query on a valid device.
-        let reason = unsafe { self.device.GetDeviceRemovedReason() };
-        let removed = matches!(
-            hr,
-            DXGI_ERROR_DEVICE_REMOVED
-                | DXGI_ERROR_DEVICE_RESET
-                | DXGI_ERROR_DEVICE_HUNG
-                | DXGI_ERROR_DRIVER_INTERNAL_ERROR
-        );
-        match reason {
-            Err(e) => {
-                Some(VideoError::DeviceLost { message: e.message(), hresult: HResult(e.code().0) })
-            }
-            Ok(()) if removed => {
-                Some(VideoError::DeviceLost { message: hr.message(), hresult: HResult(hr.0) })
-            }
-            Ok(()) => None,
-        }
+/// Creates a flip-model swapchain on `hwnd`, the size of its client area. Returns it with the
+/// size it got.
+///
+/// # Safety
+/// `device` must be valid; `hwnd` must be a window.
+unsafe fn create_swapchain(
+    device: &ID3D11Device,
+    hwnd: HWND,
+) -> Result<(IDXGISwapChain1, u32, u32), VideoError> {
+    let device_err =
+        |context: &'static str| move |e: windows::core::Error| device_error(context, &e);
+    // SAFETY: plain DXGI object creation with valid arguments.
+    unsafe {
+        let dxgi_device: IDXGIDevice = device.cast().map_err(device_err("querying IDXGIDevice"))?;
+        let adapter = dxgi_device.GetAdapter().map_err(device_err("querying the adapter"))?;
+        let factory: IDXGIFactory2 =
+            adapter.GetParent().map_err(device_err("querying the DXGI factory"))?;
+        let (width, height) = client_size(hwnd);
+        let desc = DXGI_SWAP_CHAIN_DESC1 {
+            // 0 = use the window size (minimised windows report 0×0).
+            Width: width,
+            Height: height,
+            Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            BufferUsage: DXGI_USAGE_RENDER_TARGET_OUTPUT,
+            BufferCount: 2,
+            Scaling: DXGI_SCALING_STRETCH,
+            SwapEffect: DXGI_SWAP_EFFECT_FLIP_DISCARD,
+            AlphaMode: DXGI_ALPHA_MODE_IGNORE,
+            ..Default::default()
+        };
+        let swapchain = factory
+            .CreateSwapChainForHwnd(device, hwnd, &desc, None, None)
+            .map_err(device_err("creating the swapchain"))?;
+        let _ =
+            factory.MakeWindowAssociation(hwnd, DXGI_MWA_NO_ALT_ENTER | DXGI_MWA_NO_WINDOW_CHANGES);
+        let actual = swapchain.GetDesc1().map_err(device_err("querying the swapchain"))?;
+        Ok((swapchain, actual.Width, actual.Height))
     }
 }
 
@@ -475,6 +588,13 @@ unsafe fn pick_adapter(
             }
         }
     }
+}
+
+/// The adapter's LUID as one number.
+fn adapter_luid(adapter: &IDXGIAdapter1) -> i64 {
+    // SAFETY: simple query on a valid adapter.
+    unsafe { adapter.GetDesc1() }
+        .map_or(0, |d| (i64::from(d.AdapterLuid.HighPart) << 32) | i64::from(d.AdapterLuid.LowPart))
 }
 
 /// # Safety
@@ -533,12 +653,13 @@ enum FrameClock {
     /// `DCompositionWaitForCompositorClock` (Windows 11): waits for the next DWM frame or for
     /// one of our handles, so commands are handled immediately.
     Compositor(WaitForCompositorClock),
-    /// Fallback: `IDXGIOutput::WaitForVBlank` (commands wait for at most one refresh).
+    /// Fallback: `IDXGIOutput::WaitForVBlank` of the first window's monitor (commands wait for
+    /// at most one refresh).
     VBlank(Option<IDXGIOutput>),
 }
 
 impl FrameClock {
-    fn new(swapchain: &IDXGISwapChain1) -> Self {
+    fn new() -> Self {
         // Looked up dynamically: the function does not exist on Windows 10, and a static import
         // would stop the whole executable from loading there.
         // SAFETY: loading a system DLL by name from System32 and looking up a symbol whose
@@ -553,8 +674,16 @@ impl FrameClock {
                     WaitForCompositorClock,
                 >(proc));
             }
-            tracing::debug!("frame clock: output vblank");
-            Self::VBlank(swapchain.GetContainingOutput().ok())
+        }
+        tracing::debug!("frame clock: output vblank");
+        Self::VBlank(None)
+    }
+
+    /// Gives the vblank fallback an output to wait on, if it has none yet.
+    fn adopt(&mut self, swapchain: &IDXGISwapChain1) {
+        if let Self::VBlank(output @ None) = self {
+            // SAFETY: valid swapchain.
+            *output = unsafe { swapchain.GetContainingOutput() }.ok();
         }
     }
 
@@ -586,8 +715,8 @@ impl FrameClock {
 // ---------------------------------------------------------------------------------------------
 
 struct ThreadContext {
-    gfx: SendCell<Graphics>,
-    path: std::path::PathBuf,
+    device: SendCell<ID3D11Device>,
+    path: PathBuf,
     options: VideoOptions,
     rx: Receiver<Msg>,
     tx: Sender<Msg>,
@@ -665,7 +794,7 @@ fn render_thread(ctx: ThreadContext) {
                     let _ = ready.send(Err(e));
                 }
             }
-            // Everything the caller's window depends on is gone: let `Drop` return.
+            // Everything the callers' windows depend on is gone: let `Drop` return.
             drop(released);
             mf_release();
         }
@@ -676,8 +805,63 @@ fn render_thread(ctx: ThreadContext) {
     }
 }
 
+/// A window the source presents into.
+struct Output {
+    id: u64,
+    swapchain: IDXGISwapChain1,
+    width: u32,
+    height: u32,
+    fit: FitMode,
+    fps_limit: u32,
+    /// Wanted by its window: playing, or paused with its last frame on screen.
+    playing: bool,
+    /// Draw the current frame again, also while paused (new window, new size or fit mode).
+    needs_redraw: bool,
+    next_due: Option<Instant>,
+    shared: Arc<OutputShared>,
+}
+
+impl Output {
+    /// The shortest time between two frames the FPS limit allows.
+    fn min_interval(&self) -> Duration {
+        match self.fps_limit {
+            0 => Duration::ZERO,
+            fps => Duration::from_secs_f64(1.0 / f64::from(fps)),
+        }
+    }
+
+    /// FPS limit: whether this frame should be skipped.
+    fn throttled(&mut self) -> bool {
+        if self.fps_limit == 0 {
+            return false;
+        }
+        let interval = self.min_interval();
+        let slack = Duration::from_millis(2);
+        let now = Instant::now();
+        match self.next_due {
+            Some(due) if now + slack < due => true,
+            Some(due) => {
+                let next = due + interval;
+                self.next_due = Some(if next + slack < now { now + interval } else { next });
+                false
+            }
+            None => {
+                self.next_due = Some(now + interval);
+                false
+            }
+        }
+    }
+
+    fn set_playing(&mut self, playing: bool) {
+        self.playing = playing;
+        self.shared.playing.store(playing, Ordering::Relaxed);
+    }
+}
+
 struct Renderer {
-    gfx: Graphics,
+    device: ID3D11Device,
+    context: ID3D11DeviceContext,
+    outputs: Vec<Output>,
     clock: FrameClock,
     engine: IMFMediaEngine,
     engine_ex: IMFMediaEngineEx,
@@ -685,8 +869,9 @@ struct Renderer {
     rx: Receiver<Msg>,
     wake: Arc<Event>,
     shared: Arc<Shared>,
-    options: VideoOptions,
-    /// Desired state: playing (true) or paused/ended (false).
+    looping: bool,
+    volume: f32,
+    /// The engine is playing: at least one output wants frames.
     playing: bool,
     /// Rendering stopped after a fatal error.
     failed: bool,
@@ -696,28 +881,31 @@ struct Renderer {
     display_size: Option<(u32, u32)>,
     audio_selected: Option<bool>,
     last_pts: Option<i64>,
+    /// When the last new frame was picked up.
+    last_frame_at: Option<Instant>,
     /// The engine has produced at least one frame (the current frame can be redrawn).
     has_frame: bool,
-    needs_redraw: bool,
-    next_due: Option<Instant>,
-    last_present: Option<Instant>,
 }
 
 impl Renderer {
     /// # Safety
     /// Must run on a thread with COM and Media Foundation initialised.
     unsafe fn new(ctx: ThreadContext) -> Result<Self, VideoError> {
-        let ThreadContext { gfx, path, options, rx, tx, wake, shared, ready: _, released: _ } = ctx;
-        let gfx = gfx.0;
+        let ThreadContext { device, path, options, rx, tx, wake, shared, ready: _, released: _ } =
+            ctx;
+        let device = device.0;
         let mf_err = |context: &'static str| move |e: windows::core::Error| platform(context, &e);
         // SAFETY: standard Media Foundation setup with valid, live objects.
         unsafe {
+            let context = device
+                .GetImmediateContext()
+                .map_err(|e| device_error("getting the device context", &e))?;
             let mut token = 0;
             let mut manager = None;
             MFCreateDXGIDeviceManager(&mut token, &mut manager)
                 .map_err(mf_err("creating the DXGI device manager"))?;
             let manager: IMFDXGIDeviceManager = manager.ok_or(VideoError::Stopped)?;
-            manager.ResetDevice(&gfx.device, token).map_err(mf_err("binding the D3D11 device"))?;
+            manager.ResetDevice(&device, token).map_err(mf_err("binding the D3D11 device"))?;
 
             let notify: IMFMediaEngineNotify = Notify { tx, wake: wake.clone() }.into();
             let mut attributes: Option<IMFAttributes> = None;
@@ -745,10 +933,12 @@ impl Renderer {
             let engine_ex: IMFMediaEngineEx =
                 engine.cast().map_err(mf_err("querying IMFMediaEngineEx"))?;
 
+            // Playback starts when the first window is attached.
             let _ = engine.SetAutoPlay(false);
             let _ = engine.SetPreload(MF_MEDIA_ENGINE_PRELOAD_AUTOMATIC);
             engine.SetLoop(options.looping).map_err(mf_err("enabling looping"))?;
-            let _ = engine.SetVolume(f64::from(options.volume.clamp(0.0, 1.0)));
+            let volume = options.volume.clamp(0.0, 1.0);
+            let _ = engine.SetVolume(f64::from(volume));
 
             let wide_path = HSTRING::from(path.as_os_str());
             let stream = MFCreateFile(
@@ -764,31 +954,29 @@ impl Renderer {
             // The URL is only a hint (its extension selects the container parser).
             let url = BSTR::from_wide(&wide_path);
             engine_ex.SetSourceFromByteStream(&stream, &url).map_err(|e| source_error(&e))?;
-            engine.Play().map_err(mf_err("starting playback"))?;
-            shared.playing.store(true, Ordering::Relaxed);
 
-            let clock = FrameClock::new(&gfx.swapchain);
             Ok(Self {
-                gfx,
-                clock,
+                device,
+                context,
+                outputs: Vec::new(),
+                clock: FrameClock::new(),
                 engine,
                 engine_ex,
                 _manager: manager,
                 rx,
                 wake,
                 shared,
-                options,
-                playing: true,
+                looping: options.looping,
+                volume,
+                playing: false,
                 failed: false,
                 metadata_loaded: false,
                 video_size: None,
                 display_size: None,
                 audio_selected: None,
                 last_pts: None,
+                last_frame_at: None,
                 has_frame: false,
-                needs_redraw: false,
-                next_due: None,
-                last_present: None,
             })
         }
     }
@@ -806,9 +994,7 @@ impl Renderer {
                 self.clock.wait(&self.wake);
                 self.tick();
             } else {
-                if self.needs_redraw && self.has_frame {
-                    self.present_current();
-                }
+                self.redraw_pending();
                 // Paused or ended: sleep until a command arrives. No CPU, no GPU.
                 self.wake.wait(INFINITE);
             }
@@ -817,50 +1003,142 @@ impl Renderer {
 
     /// Returns `false` on shutdown.
     fn handle(&mut self, msg: Msg) -> bool {
-        // SAFETY (all engine calls below): the engine is alive and used from its owner thread.
         match msg {
             Msg::Shutdown => return false,
-            Msg::Play if !self.failed => {
-                if let Err(e) = unsafe { self.engine.Play() } {
-                    self.fail(platform("resuming playback", &e));
-                } else {
-                    self.playing = true;
-                    self.next_due = None;
-                    self.shared.playing.store(true, Ordering::Relaxed);
+            Msg::Attach(output, done) => {
+                self.attach(*output);
+                let _ = done.send(());
+            }
+            Msg::Detach(id, done) => {
+                self.detach(id);
+                let _ = done.send(());
+            }
+            Msg::Play(id) => {
+                if let Some(output) = self.outputs.iter_mut().find(|o| o.id == id)
+                    && !self.failed
+                {
+                    output.set_playing(true);
+                    output.next_due = None;
+                }
+                self.update_engine();
+            }
+            Msg::Pause(id) => {
+                if let Some(output) = self.outputs.iter_mut().find(|o| o.id == id) {
+                    output.set_playing(false);
+                }
+                self.update_engine();
+            }
+            Msg::Volume(volume) => self.set_volume(volume),
+            Msg::Fit(id, fit) => {
+                if let Some(output) = self.outputs.iter_mut().find(|o| o.id == id)
+                    && output.fit != fit
+                {
+                    output.fit = fit;
+                    output.needs_redraw = true;
                 }
             }
-            Msg::Pause if !self.failed => {
-                if let Err(e) = unsafe { self.engine.Pause() } {
-                    self.fail(platform("pausing playback", &e));
-                } else {
-                    self.set_stopped();
-                }
-            }
-            Msg::Play | Msg::Pause => {}
-            Msg::Volume(volume) => {
-                self.options.volume = volume;
-                let _ = unsafe { self.engine.SetVolume(f64::from(volume)) };
-                self.apply_audio_selection();
-            }
-            Msg::Fit(fit) => {
-                if fit != self.options.fit {
-                    self.options.fit = fit;
-                    self.needs_redraw = true;
-                }
-            }
-            Msg::Resize(width, height) => match self.gfx.resize(width, height) {
-                Ok(()) => self.needs_redraw = true,
-                Err(e) => {
-                    let error = self
-                        .gfx
-                        .device_lost(e.code())
-                        .unwrap_or_else(|| device_error("resizing the swapchain", &e));
-                    self.fail(error);
-                }
-            },
+            Msg::Resize(id, width, height) => self.resize(id, width, height),
             Msg::Engine { event, param1, param2 } => self.on_engine_event(event, param1, param2),
         }
         true
+    }
+
+    fn attach(&mut self, new: NewOutput) {
+        let NewOutput { id, swapchain, width, height, fit, fps_limit, volume, shared } = new;
+        let swapchain = swapchain.0;
+        self.clock.adopt(&swapchain);
+        let mut output = Output {
+            id,
+            swapchain,
+            width,
+            height,
+            fit,
+            fps_limit,
+            playing: false,
+            needs_redraw: true,
+            next_due: None,
+            shared,
+        };
+        output.set_playing(!self.failed);
+        self.outputs.push(output);
+        self.set_volume(volume);
+        self.update_engine();
+    }
+
+    fn detach(&mut self, id: u64) {
+        self.outputs.retain(|o| o.id != id);
+        // Nothing may keep the removed back buffers bound.
+        // SAFETY: valid context, used from its owner thread.
+        unsafe {
+            self.context.ClearState();
+            self.context.Flush();
+        }
+        self.update_engine();
+    }
+
+    fn resize(&mut self, id: u64, width: u32, height: u32) {
+        let Some(output) = self.outputs.iter_mut().find(|o| o.id == id) else { return };
+        if (width, height) == (output.width, output.height) || width == 0 || height == 0 {
+            return;
+        }
+        // SAFETY: no back-buffer references are held between frames.
+        let result = unsafe {
+            self.context.ClearState();
+            self.context.Flush();
+            output.swapchain.ResizeBuffers(
+                0,
+                width,
+                height,
+                DXGI_FORMAT_UNKNOWN,
+                DXGI_SWAP_CHAIN_FLAG(0),
+            )
+        };
+        match result {
+            Ok(()) => {
+                output.width = width;
+                output.height = height;
+                output.needs_redraw = true;
+            }
+            Err(e) => {
+                let error = self
+                    .device_lost(e.code())
+                    .unwrap_or_else(|| device_error("resizing the swapchain", &e));
+                self.fail(error);
+            }
+        }
+    }
+
+    /// Plays the engine while any output wants frames, pauses it otherwise.
+    fn update_engine(&mut self) {
+        if self.failed {
+            return;
+        }
+        let wanted = self.outputs.iter().any(|o| o.playing);
+        if wanted == self.playing {
+            return;
+        }
+        // SAFETY: the engine is alive and used from its owner thread.
+        let result = unsafe { if wanted { self.engine.Play() } else { self.engine.Pause() } };
+        match result {
+            Ok(()) => {
+                self.playing = wanted;
+                self.last_frame_at = None;
+            }
+            Err(e) => {
+                let context = if wanted { "resuming playback" } else { "pausing playback" };
+                self.fail(platform(context, &e));
+            }
+        }
+    }
+
+    fn set_volume(&mut self, volume: f32) {
+        if volume == self.volume {
+            return;
+        }
+        self.volume = volume;
+        // SAFETY: valid engine.
+        let _ = unsafe { self.engine.SetVolume(f64::from(volume)) };
+        self.apply_audio_selection();
     }
 
     fn on_engine_event(&mut self, event: MF_MEDIA_ENGINE_EVENT, param1: usize, param2: u32) {
@@ -883,30 +1161,31 @@ impl Renderer {
             }
             MF_MEDIA_ENGINE_EVENT_FORMATCHANGE => {
                 self.update_video_size();
-                self.needs_redraw = true;
+                for output in &mut self.outputs {
+                    output.needs_redraw = true;
+                }
             }
             MF_MEDIA_ENGINE_EVENT_FIRSTFRAMEREADY => tracing::debug!("first frame ready"),
             MF_MEDIA_ENGINE_EVENT_PLAYING => tracing::debug!("engine playing"),
             MF_MEDIA_ENGINE_EVENT_PAUSE => tracing::debug!("engine paused"),
             MF_MEDIA_ENGINE_EVENT_ENDED => {
                 // With looping on, the engine seeks back by itself and keeps playing.
-                if !self.options.looping {
+                if !self.looping {
                     tracing::debug!("video ended");
                     self.set_stopped();
                 }
             }
             MF_MEDIA_ENGINE_EVENT_ERROR => {
                 let hr = HRESULT(param2 as i32);
-                let error = self.gfx.device_lost(hr).unwrap_or_else(|| engine_error(param1, hr));
+                let error = self.device_lost(hr).unwrap_or_else(|| engine_error(param1, hr));
                 self.fail(error);
             }
             MF_MEDIA_ENGINE_EVENT_RESOURCELOST => {
-                let error = self.gfx.device_lost(HRESULT(param2 as i32)).unwrap_or(
-                    VideoError::DeviceLost {
+                let error =
+                    self.device_lost(HRESULT(param2 as i32)).unwrap_or(VideoError::DeviceLost {
                         message: "the media engine lost its resources".into(),
                         hresult: HResult(param2 as i32),
-                    },
-                );
+                    });
                 self.fail(error);
             }
             MF_MEDIA_ENGINE_EVENT_STREAMRENDERINGERROR => {
@@ -950,7 +1229,7 @@ impl Renderer {
         if !self.metadata_loaded {
             return;
         }
-        let want = self.options.volume > 0.0;
+        let want = self.volume > 0.0;
         if self.audio_selected == Some(want) {
             return;
         }
@@ -1002,50 +1281,51 @@ impl Renderer {
                 &mut pts,
             )
         };
-        if hr == S_OK {
+        let fresh = hr == S_OK;
+        if fresh {
             if self.last_pts.is_some_and(|last| pts < last) {
                 self.shared.loops.fetch_add(1, Ordering::Relaxed);
-                let gap_ms = self.last_present.map(|t| t.elapsed().as_secs_f64() * 1000.0);
+                let gap_ms = self.last_frame_at.map(|t| t.elapsed().as_secs_f64() * 1000.0);
                 tracing::debug!(pts, ?gap_ms, "video looped");
             }
             self.last_pts = Some(pts);
+            self.last_frame_at = Some(Instant::now());
             self.has_frame = true;
-            if self.throttled() && !self.needs_redraw {
+        }
+        if !self.has_frame {
+            return;
+        }
+        for index in 0..self.outputs.len() {
+            if self.failed {
                 return;
             }
-            self.present_current();
-        } else if self.needs_redraw && self.has_frame {
-            self.present_current();
-        }
-    }
-
-    /// FPS limit: whether this frame should be skipped.
-    fn throttled(&mut self) -> bool {
-        if self.options.fps_limit == 0 {
-            return false;
-        }
-        let interval = Duration::from_secs_f64(1.0 / f64::from(self.options.fps_limit));
-        let slack = Duration::from_millis(2);
-        let now = Instant::now();
-        match self.next_due {
-            Some(due) if now + slack < due => true,
-            Some(due) => {
-                let next = due + interval;
-                self.next_due = Some(if next + slack < now { now + interval } else { next });
-                false
-            }
-            None => {
-                self.next_due = Some(now + interval);
-                false
+            let output = &mut self.outputs[index];
+            if output.needs_redraw || (fresh && output.playing && !output.throttled()) {
+                self.present(index);
             }
         }
     }
 
-    /// Transfers the engine's current frame into the back buffer and presents it.
-    fn present_current(&mut self) {
+    /// Draws the current frame into outputs that need it while the engine is paused.
+    fn redraw_pending(&mut self) {
+        if !self.has_frame {
+            return;
+        }
+        for index in 0..self.outputs.len() {
+            if self.failed {
+                return;
+            }
+            if self.outputs[index].needs_redraw {
+                self.present(index);
+            }
+        }
+    }
+
+    /// Transfers the engine's current frame into an output's back buffer and presents it.
+    fn present(&mut self, index: usize) {
         let Some(display) = self.display_size else { return };
-        let (width, height) = (self.gfx.width, self.gfx.height);
-        let rects = fit::compute(display, (width, height), self.options.fit);
+        let output = &self.outputs[index];
+        let rects = fit::compute(display, (output.width, output.height), output.fit);
         let src = MFVideoNormalizedRect {
             left: rects.src[0],
             top: rects.src[1],
@@ -1061,48 +1341,75 @@ impl Renderer {
         let black = MFARGB { rgbBlue: 0, rgbGreen: 0, rgbRed: 0, rgbAlpha: 255 };
         // SAFETY: valid swapchain/engine; the back buffer reference is dropped before Present
         // and before any ResizeBuffers.
-        unsafe {
-            let back: ID3D11Texture2D = match self.gfx.swapchain.GetBuffer(0) {
-                Ok(back) => back,
-                Err(e) => {
-                    let error = self
-                        .gfx
-                        .device_lost(e.code())
-                        .unwrap_or_else(|| device_error("getting the back buffer", &e));
-                    self.fail(error);
-                    return;
+        let failure = unsafe {
+            match output.swapchain.GetBuffer::<ID3D11Texture2D>(0) {
+                Err(e) => Some(
+                    self.device_lost(e.code())
+                        .unwrap_or_else(|| device_error("getting the back buffer", &e)),
+                ),
+                Ok(back) => {
+                    let transferred =
+                        self.engine.TransferVideoFrame(&back, Some(&src), &dst, Some(&black));
+                    drop(back);
+                    match transferred {
+                        // Transient (e.g. no frame decoded yet after a seek); try again later.
+                        Err(e) => match self.device_lost(e.code()) {
+                            Some(error) => Some(error),
+                            None => {
+                                tracing::debug!("TransferVideoFrame failed: {e}");
+                                return;
+                            }
+                        },
+                        Ok(()) => {
+                            let hr = output.swapchain.Present(1, DXGI_PRESENT(0));
+                            hr.is_err().then(|| {
+                                self.device_lost(hr).unwrap_or_else(|| VideoError::Device {
+                                    context: "presenting a frame",
+                                    message: hr.message(),
+                                    hresult: HResult(hr.0),
+                                })
+                            })
+                        }
+                    }
                 }
-            };
-            if let Err(e) = self.engine.TransferVideoFrame(&back, Some(&src), &dst, Some(&black)) {
-                drop(back);
-                if let Some(error) = self.gfx.device_lost(e.code()) {
-                    self.fail(error);
-                } else {
-                    // Transient (e.g. no frame decoded yet after a seek); try again next tick.
-                    tracing::debug!("TransferVideoFrame failed: {e}");
-                }
-                return;
             }
-            drop(back);
-            let hr = self.gfx.swapchain.Present(1, DXGI_PRESENT(0));
-            if hr.is_err() {
-                let error = self.gfx.device_lost(hr).unwrap_or_else(|| VideoError::Device {
-                    context: "presenting a frame",
-                    message: hr.message(),
-                    hresult: HResult(hr.0),
-                });
-                self.fail(error);
-                return;
-            }
+        };
+        if let Some(error) = failure {
+            self.fail(error);
+            return;
         }
-        self.needs_redraw = false;
-        self.last_present = Some(Instant::now());
-        self.shared.frames.fetch_add(1, Ordering::Relaxed);
+        let output = &mut self.outputs[index];
+        output.needs_redraw = false;
+        output.shared.frames.fetch_add(1, Ordering::Relaxed);
+    }
+
+    /// Returns a device-lost error if the device has been removed.
+    fn device_lost(&self, hr: HRESULT) -> Option<VideoError> {
+        // SAFETY: simple query on a valid device.
+        let reason = unsafe { self.device.GetDeviceRemovedReason() };
+        let removed = matches!(
+            hr,
+            DXGI_ERROR_DEVICE_REMOVED
+                | DXGI_ERROR_DEVICE_RESET
+                | DXGI_ERROR_DEVICE_HUNG
+                | DXGI_ERROR_DRIVER_INTERNAL_ERROR
+        );
+        match reason {
+            Err(e) => {
+                Some(VideoError::DeviceLost { message: e.message(), hresult: HResult(e.code().0) })
+            }
+            Ok(()) if removed => {
+                Some(VideoError::DeviceLost { message: hr.message(), hresult: HResult(hr.0) })
+            }
+            Ok(()) => None,
+        }
     }
 
     fn set_stopped(&mut self) {
         self.playing = false;
-        self.shared.playing.store(false, Ordering::Relaxed);
+        for output in &mut self.outputs {
+            output.set_playing(false);
+        }
     }
 
     fn fail(&mut self, error: VideoError) {
