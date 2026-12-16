@@ -13,7 +13,9 @@
 //!   window. Each new frame is copied and scaled by `IMFMediaEngine::TransferVideoFrame`
 //!   (video processor blit, YUV→RGB on the GPU) straight into the back buffer, then presented
 //!   with vsync. Frames are only presented when the engine reports a *new* frame, so a 30 fps
-//!   video costs 30 presents per second regardless of the monitor refresh rate.
+//!   video costs 30 presents per second regardless of the monitor refresh rate. Where the
+//!   video is scaled up, the buffers stay at the video's resolution and the compositor
+//!   stretches them over the window: a 1080p video on a 1440p monitor needs 1080p buffers.
 //! * **Sharing**: windows that show the same file on the same GPU share one engine, device and
 //!   render thread. The file is decoded once and each new frame is transferred into every
 //!   window's swapchain, so the same video on three monitors costs one decoder, plays in sync

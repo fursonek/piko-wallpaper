@@ -57,6 +57,22 @@ pub fn compute(video: (u32, u32), target: (u32, u32), mode: FitMode) -> FitRects
     }
 }
 
+/// The smallest buffer that, stretched over a `target` sized window, shows the video as sharply
+/// as a buffer the size of the window would: where the video is scaled up, the scaling is
+/// left to the compositor, which stretches the buffer anyway. Never larger than `target`.
+pub fn buffer_size(video: (u32, u32), target: (u32, u32), mode: FitMode) -> (u32, u32) {
+    let rects = compute(video, target, mode);
+    // Video pixels per window pixel along one axis, at most 1.
+    let ratio = |source: f32, (from, to): (i32, i32), video: u32| {
+        let shown = f64::from(source) * f64::from(video.max(1));
+        (shown / f64::from((to - from).max(1))).min(1.0)
+    };
+    let kx = ratio(rects.src[2] - rects.src[0], (rects.dst[0], rects.dst[2]), video.0);
+    let ky = ratio(rects.src[3] - rects.src[1], (rects.dst[1], rects.dst[3]), video.1);
+    let scaled = |size: u32, k: f64| ((f64::from(size) * k).round() as u32).clamp(1, size.max(1));
+    (scaled(target.0, kx), scaled(target.1, ky))
+}
+
 fn centered_src(fx: f64, fy: f64) -> [f32; 4] {
     let x0 = (1.0 - fx) / 2.0;
     let y0 = (1.0 - fy) / 2.0;
@@ -137,11 +153,30 @@ mod tests {
     }
 
     #[test]
+    fn buffer_is_no_larger_than_the_video_shown() {
+        // A 1080p video on a 1440p monitor needs no more than 1080p.
+        for mode in [FitMode::Cover, FitMode::Contain, FitMode::Stretch] {
+            assert_eq!(buffer_size((1920, 1080), (2560, 1440), mode), (1920, 1080), "{mode:?}");
+        }
+        // Scaled down or shown one to one: the window's size.
+        assert_eq!(buffer_size((3840, 2160), (2560, 1440), FitMode::Cover), (2560, 1440));
+        assert_eq!(buffer_size((640, 360), (1920, 1080), FitMode::Center), (1920, 1080));
+        // Cover crops a 4:3 video on 16:9: its full width is shown across the window.
+        assert_eq!(buffer_size((1440, 1080), (2560, 1440), FitMode::Cover), (1440, 810));
+        // Contain keeps bars: the video's height fills the window's.
+        assert_eq!(buffer_size((1440, 1080), (2560, 1440), FitMode::Contain), (1920, 1080));
+        // Stretch scales each axis on its own.
+        assert_eq!(buffer_size((1280, 1440), (2560, 1440), FitMode::Stretch), (1280, 1440));
+    }
+
+    #[test]
     fn zero_sizes_do_not_panic() {
         for mode in [FitMode::Cover, FitMode::Contain, FitMode::Stretch, FitMode::Center] {
             compute((0, 0), (100, 100), mode);
             compute((100, 100), (0, 0), mode);
             compute((0, 0), (0, 0), mode);
+            buffer_size((0, 0), (100, 100), mode);
+            buffer_size((100, 100), (0, 0), mode);
         }
     }
 }

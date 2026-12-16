@@ -866,6 +866,10 @@ fn render_thread(ctx: ThreadContext) {
 struct Output {
     id: u64,
     swapchain: IDXGISwapChain1,
+    /// The window's client area.
+    window: (u32, u32),
+    /// The swapchain's buffers, which the compositor stretches over the window: smaller than
+    /// it when the video is scaled up (see [`fit::buffer_size`]).
     width: u32,
     height: u32,
     fit: FitMode,
@@ -1116,11 +1120,12 @@ impl Renderer {
             }
             Msg::Volume(volume) => self.set_volume(volume),
             Msg::Fit(id, fit) => {
-                if let Some(output) = self.outputs.iter_mut().find(|o| o.id == id)
-                    && output.fit != fit
+                if let Some(index) = self.outputs.iter().position(|o| o.id == id)
+                    && self.outputs[index].fit != fit
                 {
-                    output.fit = fit;
-                    output.needs_redraw = true;
+                    self.outputs[index].fit = fit;
+                    self.outputs[index].needs_redraw = true;
+                    self.size_buffers(index);
                 }
             }
             Msg::Resize(id, width, height) => self.resize(id, width, height),
@@ -1139,6 +1144,7 @@ impl Renderer {
         let mut output = Output {
             id,
             swapchain,
+            window: (width, height),
             width,
             height,
             fit,
@@ -1150,6 +1156,7 @@ impl Renderer {
         };
         output.set_playing(!self.failed);
         self.outputs.push(output);
+        self.size_buffers(self.outputs.len() - 1);
         self.set_volume(volume);
         self.update_engine();
     }
@@ -1166,7 +1173,18 @@ impl Renderer {
     }
 
     fn resize(&mut self, id: u64, width: u32, height: u32) {
-        let Some(output) = self.outputs.iter_mut().find(|o| o.id == id) else { return };
+        let Some(index) = self.outputs.iter().position(|o| o.id == id) else { return };
+        self.outputs[index].window = (width, height);
+        self.size_buffers(index);
+    }
+
+    /// Gives an output's swapchain the buffer size its window, fit mode and video call for.
+    fn size_buffers(&mut self, index: usize) {
+        let output = &mut self.outputs[index];
+        let (width, height) = match self.display_size {
+            Some(video) => fit::buffer_size(video, output.window, output.fit),
+            None => output.window,
+        };
         if (width, height) == (output.width, output.height) || width == 0 || height == 0 {
             return;
         }
@@ -1235,6 +1253,9 @@ impl Renderer {
             MF_MEDIA_ENGINE_EVENT_LOADEDMETADATA => {
                 self.metadata_loaded = true;
                 self.update_video_size();
+                for index in 0..self.outputs.len() {
+                    self.size_buffers(index);
+                }
                 // SAFETY: valid engine.
                 let (has_video, has_audio) =
                     unsafe { (self.engine.HasVideo().as_bool(), self.engine.HasAudio().as_bool()) };
@@ -1258,8 +1279,9 @@ impl Renderer {
             }
             MF_MEDIA_ENGINE_EVENT_FORMATCHANGE => {
                 self.update_video_size();
-                for output in &mut self.outputs {
-                    output.needs_redraw = true;
+                for index in 0..self.outputs.len() {
+                    self.outputs[index].needs_redraw = true;
+                    self.size_buffers(index);
                 }
             }
             MF_MEDIA_ENGINE_EVENT_FIRSTFRAMEREADY => tracing::debug!("first frame ready"),
@@ -1433,7 +1455,7 @@ impl Renderer {
     fn snapshot(&self, id: u64) -> Result<Vec<u8>, VideoError> {
         let output = self.outputs.iter().find(|o| o.id == id).ok_or(VideoError::Stopped)?;
         let display = self.display_size.filter(|_| self.has_frame).ok_or(VideoError::NoFrame)?;
-        let (width, height) = (output.width, output.height);
+        let (width, height) = output.window;
         let rects = fit::compute(display, (width, height), output.fit);
         let src = MFVideoNormalizedRect {
             left: rects.src[0],
