@@ -46,7 +46,8 @@ Useful while developing:
 - `PIKO_DAEMON_PATH=<exe>` tells `piko start` which daemon binary to launch.
 - `PIKO_DATA_DIR=<dir>` moves the library, settings and logs, and `PIKO_SOCKET_NAME=<name>`
   moves the IPC socket. Set both to run a development engine next to an installed one
-  without touching its data.
+  without touching its data. An engine with its own socket name also leaves the autostart
+  entry alone.
 - `cargo run -p piko-render --example render_previews -- examples/wallpapers sheet.png`
   renders every bundled shader into one contact sheet: the quickest way to check a new one.
 - `cargo run -p piko-clock --example render_clock -- clock.png` renders a range of clock

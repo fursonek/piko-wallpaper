@@ -8,6 +8,11 @@ pub fn apply(enabled: bool) {
     };
     use windows::core::{HSTRING, w};
 
+    // A development engine running next to an installed one (see CONTRIBUTING.md) must not
+    // point the user's autostart entry at itself, or delete it.
+    if std::env::var_os("PIKO_SOCKET_NAME").is_some() {
+        return;
+    }
     let Ok(exe) = std::env::current_exe() else { return };
     let command = HSTRING::from(format!("\"{}\"", exe.display()));
     unsafe {
