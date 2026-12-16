@@ -18,9 +18,11 @@
 //!   render thread. The file is decoded once and each new frame is transferred into every
 //!   window's swapchain, so the same video on three monitors costs one decoder, plays in sync
 //!   and, with sound on, is heard once.
-//! * **Pacing**: a dedicated render thread waits on the DWM compositor clock
+//! * **Pacing**: a dedicated render thread sleeps on a high-resolution timer until shortly
+//!   before the next frame is due, then waits on the DWM compositor clock
 //!   (`DCompositionWaitForCompositorClock`, Windows 11) or, when that is not available, on the
-//!   output's vblank, then calls `IMFMediaEngine::OnVideoStreamTick`.
+//!   output's vblank, and calls `IMFMediaEngine::OnVideoStreamTick`. A 30 fps video on a
+//!   240 Hz monitor wakes the thread a few times per frame instead of eight.
 //! * **Pause**: each window pauses on its own; the last frame stays on screen because the
 //!   flip-model swapchain keeps showing the last presented buffer. Once every window of a file
 //!   is paused, the engine is paused and the render thread blocks on an event with no timeout,
@@ -46,12 +48,12 @@
 //!   called from any thread.
 //! * Each file being played has one render thread, shared by its players. That thread
 //!   initialises COM (multithreaded apartment) for itself, so the caller's COM state does not
-//!   matter. Media Foundation is started through a
-//!   process-wide reference count (`MFStartup` on first use); after the last player is dropped it
-//!   stays started for 5 s before `MFShutdown` (which alone takes ~200 ms), so switching from one
-//!   video wallpaper to the next does not pay for a shutdown and restart. That tail runs on the
-//!   old, detached render thread after `Drop` has returned. Media Foundation callbacks arrive on
-//!   Media Foundation work-queue threads and are only forwarded to the render thread.
+//!   matter. Media Foundation is started through a process-wide reference count (`MFStartup` on
+//!   first use); after the last player is dropped it stays started for 5 s before `MFShutdown`
+//!   (which alone takes ~200 ms), so switching from one video wallpaper to the next does not
+//!   pay for a shutdown and restart. That tail runs on the old, detached render thread after
+//!   `Drop` has returned. Media Foundation callbacks arrive on Media Foundation work-queue
+//!   threads and are only forwarded to the render thread.
 //! * The window must outlive the player: drop the player before destroying the window.
 //!
 //! # Errors

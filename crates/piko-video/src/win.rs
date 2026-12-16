@@ -57,10 +57,13 @@ use windows::Win32::System::Com::{
 use windows::Win32::System::LibraryLoader::{
     GetProcAddress, LOAD_LIBRARY_SEARCH_SYSTEM32, LoadLibraryExW,
 };
-use windows::Win32::System::Threading::{CreateEventW, INFINITE, SetEvent, WaitForSingleObject};
+use windows::Win32::System::Threading::{
+    CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, CreateEventW, CreateWaitableTimerExW, INFINITE,
+    SetEvent, SetWaitableTimer, TIMER_ALL_ACCESS, WaitForMultipleObjects, WaitForSingleObject,
+};
 use windows::Win32::System::Variant::VT_CLSID;
 use windows::Win32::UI::WindowsAndMessaging::{GetClientRect, IsWindow};
-use windows::core::{BSTR, HRESULT, HSTRING, Interface, implement, s, w};
+use windows::core::{BSTR, HRESULT, HSTRING, Interface, PCWSTR, implement, s, w};
 
 use crate::fit;
 use crate::{GpuPreference, HResult, VideoError, VideoOptions, VideoStats};
@@ -411,6 +414,46 @@ impl Event {
 }
 
 impl Drop for Event {
+    fn drop(&mut self) {
+        // SAFETY: we own the handle.
+        let _ = unsafe { CloseHandle(self.0) };
+    }
+}
+
+/// A one-shot timer that keeps its time: plain waits round up to the system tick, which can be
+/// 15.6 ms, more than half a frame.
+struct Timer(HANDLE);
+
+impl Timer {
+    /// `None` before Windows 10 1803, which has no high-resolution timers.
+    fn new() -> Option<Self> {
+        // SAFETY: an unnamed timer with default security.
+        unsafe {
+            CreateWaitableTimerExW(
+                None,
+                PCWSTR::null(),
+                CREATE_WAITABLE_TIMER_HIGH_RESOLUTION,
+                TIMER_ALL_ACCESS.0,
+            )
+        }
+        .ok()
+        .map(Self)
+    }
+
+    /// Sleeps for `duration`, or until `wake` is signalled.
+    fn sleep(&self, duration: Duration, wake: &Event) {
+        // Negative: relative, in 100 ns units.
+        let due = -i64::try_from(duration.as_nanos() / 100).unwrap_or(i64::MAX);
+        // SAFETY: both handles are valid for the duration of the call.
+        unsafe {
+            if SetWaitableTimer(self.0, &due, 0, None, None, false).is_ok() {
+                WaitForMultipleObjects(&[wake.0, self.0], false, INFINITE);
+            }
+        }
+    }
+}
+
+impl Drop for Timer {
     fn drop(&mut self) {
         // SAFETY: we own the handle.
         let _ = unsafe { CloseHandle(self.0) };
@@ -863,6 +906,9 @@ struct Renderer {
     context: ID3D11DeviceContext,
     outputs: Vec<Output>,
     clock: FrameClock,
+    /// Sleeps until shortly before the next frame, so the thread does not wake on every
+    /// refresh of a high refresh rate monitor; `None` where unavailable.
+    timer: Option<Timer>,
     engine: IMFMediaEngine,
     engine_ex: IMFMediaEngineEx,
     _manager: IMFDXGIDeviceManager,
@@ -881,6 +927,8 @@ struct Renderer {
     display_size: Option<(u32, u32)>,
     audio_selected: Option<bool>,
     last_pts: Option<i64>,
+    /// Time between the last two frames of the video.
+    frame_interval: Option<Duration>,
     /// When the last new frame was picked up.
     last_frame_at: Option<Instant>,
     /// The engine has produced at least one frame (the current frame can be redrawn).
@@ -960,6 +1008,7 @@ impl Renderer {
                 context,
                 outputs: Vec::new(),
                 clock: FrameClock::new(),
+                timer: Timer::new(),
                 engine,
                 engine_ex,
                 _manager: manager,
@@ -975,6 +1024,7 @@ impl Renderer {
                 display_size: None,
                 audio_selected: None,
                 last_pts: None,
+                frame_interval: None,
                 last_frame_at: None,
                 has_frame: false,
             })
@@ -991,6 +1041,10 @@ impl Renderer {
             if self.failed {
                 self.wake.wait(INFINITE);
             } else if self.playing {
+                if let (Some(timer), Some(rest)) = (&self.timer, self.until_next_frame()) {
+                    timer.sleep(rest, &self.wake);
+                    continue;
+                }
                 self.clock.wait(&self.wake);
                 self.tick();
             } else {
@@ -999,6 +1053,21 @@ impl Renderer {
                 self.wake.wait(INFINITE);
             }
         }
+    }
+
+    /// How long nothing can be due: until shortly before the next frame of the video, or of
+    /// the FPS limit when that is slower. `None` when the frame clock should be watched now.
+    fn until_next_frame(&self) -> Option<Duration> {
+        if self.outputs.iter().any(|o| o.needs_redraw) {
+            return None;
+        }
+        let last = self.last_frame_at?;
+        let pace = self.outputs.iter().filter(|o| o.playing).map(Output::min_interval).min()?;
+        let interval = self.frame_interval?.max(pace);
+        // Wake a little early and let the frame clock pick the refresh to present on.
+        let margin = (interval / 4).min(Duration::from_millis(8));
+        let rest = (last + interval - margin).checked_duration_since(Instant::now())?;
+        (rest >= Duration::from_millis(1)).then_some(rest)
     }
 
     /// Returns `false` on shutdown.
@@ -1283,10 +1352,20 @@ impl Renderer {
         };
         let fresh = hr == S_OK;
         if fresh {
-            if self.last_pts.is_some_and(|last| pts < last) {
-                self.shared.loops.fetch_add(1, Ordering::Relaxed);
-                let gap_ms = self.last_frame_at.map(|t| t.elapsed().as_secs_f64() * 1000.0);
-                tracing::debug!(pts, ?gap_ms, "video looped");
+            match self.last_pts {
+                Some(last) if pts < last => {
+                    self.shared.loops.fetch_add(1, Ordering::Relaxed);
+                    let gap_ms = self.last_frame_at.map(|t| t.elapsed().as_secs_f64() * 1000.0);
+                    tracing::debug!(pts, ?gap_ms, "video looped");
+                }
+                Some(last) if pts > last => {
+                    // PTS count 100 ns. A step longer than this is a stall, not the frame rate.
+                    let step = Duration::from_nanos((pts - last) as u64 * 100);
+                    if step <= Duration::from_millis(250) {
+                        self.frame_interval = Some(step);
+                    }
+                }
+                _ => {}
             }
             self.last_pts = Some(pts);
             self.last_frame_at = Some(Instant::now());
