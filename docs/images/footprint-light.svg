@@ -1,71 +1,91 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="880" height="450" viewBox="0 0 880 450" font-family="'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" role="img" aria-label="Memory and video memory Piko Wallpaper and Lively Wallpaper use in five situations on the same PC">
-<text x="24" y="34" font-size="19" font-weight="600" fill="#1f2328" text-anchor="start">What each app holds on the same PC, in MB (less is better)</text>
+<svg xmlns="http://www.w3.org/2000/svg" width="880" height="528" viewBox="0 0 880 528" font-family="'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif" role="img" aria-label="Memory and video memory Piko Wallpaper and Lively Wallpaper use in five situations on the same PC, with estimates for Wallpaper Engine">
+<defs><pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" fill="#ffffff"/><line x1="0" y1="0" x2="0" y2="6" stroke="#bc4c00" stroke-width="2" opacity="0.55"/></pattern></defs>
+<text x="24" y="34" font-size="19" font-weight="600" fill="#1f2328" text-anchor="start">What each app holds, in MB (less is better)</text>
 <rect x="24" y="52" width="12" height="12" rx="3" fill="#4f5bd5"/>
 <text x="42" y="62" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Piko Wallpaper</text>
 <rect x="156" y="52" width="12" height="12" rx="3" fill="#afb8c1"/>
 <text x="174" y="62" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Lively Wallpaper 2.2.1</text>
+<rect x="342.75" y="52.75" width="10.5" height="10.5" rx="2" fill="url(#hatch)" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 2"/>
+<text x="360" y="62" font-size="13" font-weight="400" fill="#59636e" text-anchor="start">Wallpaper Engine, estimated*</text>
 <text x="260" y="90" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">Video memory</text>
-<line x1="260" y1="100" x2="260" y2="364" stroke="#d1d9e0" stroke-width="1"/>
-<text x="260" y="382" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">0</text>
-<line x1="330" y1="100" x2="330" y2="364" stroke="#d1d9e0" stroke-width="1"/>
-<text x="330" y="382" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">200</text>
-<line x1="400" y1="100" x2="400" y2="364" stroke="#d1d9e0" stroke-width="1"/>
-<text x="400" y="382" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">400</text>
-<line x1="470" y1="100" x2="470" y2="364" stroke="#d1d9e0" stroke-width="1"/>
-<text x="470" y="382" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">600</text>
-<line x1="540" y1="100" x2="540" y2="364" stroke="#d1d9e0" stroke-width="1"/>
-<text x="540" y="382" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">800</text>
-<text x="266" y="127" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">0</text>
-<rect x="260" y="131" width="12.705" height="13" rx="2" fill="#afb8c1"/>
-<text x="278.705" y="142" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">36</text>
-<text x="266" y="179" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">0</text>
-<rect x="260" y="183" width="232.47" height="13" rx="2" fill="#afb8c1"/>
-<text x="498.47" y="194" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">664</text>
-<rect x="260" y="220" width="44.345000000000006" height="13" rx="2" fill="#4f5bd5"/>
-<text x="310.345" y="231" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">127</text>
-<rect x="260" y="235" width="91.7" height="13" rx="2" fill="#afb8c1"/>
-<text x="357.7" y="246" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">262</text>
-<rect x="260" y="272" width="68.845" height="13" rx="2" fill="#4f5bd5"/>
-<text x="334.845" y="283" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">197</text>
-<rect x="260" y="287" width="223.08999999999997" height="13" rx="2" fill="#afb8c1"/>
-<text x="489.09" y="298" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">637</text>
-<text x="266" y="335" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">0</text>
-<rect x="260" y="339" width="222.915" height="13" rx="2" fill="#afb8c1"/>
-<text x="488.91499999999996" y="350" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">637</text>
+<line x1="260" y1="100" x2="260" y2="424" stroke="#d1d9e0" stroke-width="1"/>
+<text x="260" y="442" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">0</text>
+<line x1="330" y1="100" x2="330" y2="424" stroke="#d1d9e0" stroke-width="1"/>
+<text x="330" y="442" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">200</text>
+<line x1="400" y1="100" x2="400" y2="424" stroke="#d1d9e0" stroke-width="1"/>
+<text x="400" y="442" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">400</text>
+<line x1="470" y1="100" x2="470" y2="424" stroke="#d1d9e0" stroke-width="1"/>
+<text x="470" y="442" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">600</text>
+<line x1="540" y1="100" x2="540" y2="424" stroke="#d1d9e0" stroke-width="1"/>
+<text x="540" y="442" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">800</text>
+<text x="266" y="126" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">0</text>
+<rect x="260" y="130" width="12.705" height="12" rx="2" fill="#afb8c1"/>
+<text x="278.705" y="140" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">36</text>
+<text x="260" y="154" font-size="11" font-weight="400" fill="#59636e" text-anchor="start">no published data</text>
+<text x="266" y="190" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">0</text>
+<rect x="260" y="194" width="232.47" height="12" rx="2" fill="#afb8c1"/>
+<text x="498.47" y="204" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">664</text>
+<text x="260" y="218" font-size="11" font-weight="400" fill="#59636e" text-anchor="start">no published data</text>
+<rect x="260" y="244" width="44.345000000000006" height="12" rx="2" fill="#4f5bd5"/>
+<text x="310.345" y="254" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">127</text>
+<rect x="260" y="258" width="91.7" height="12" rx="2" fill="#afb8c1"/>
+<text x="357.7" y="268" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">262</text>
+<rect x="260.75" y="272.75" width="51" height="10.5" rx="2" fill="url(#hatch)" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 2"/>
+<text x="318.5" y="282" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">~150*</text>
+<rect x="260" y="308" width="68.845" height="12" rx="2" fill="#4f5bd5"/>
+<text x="334.845" y="318" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">197</text>
+<rect x="260" y="322" width="223.08999999999997" height="12" rx="2" fill="#afb8c1"/>
+<text x="489.09" y="332" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">637</text>
+<rect x="260.75" y="336.75" width="138.5" height="10.5" rx="2" fill="url(#hatch)" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 2"/>
+<text x="406" y="346" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">~400*</text>
+<text x="266" y="382" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">0</text>
+<rect x="260" y="386" width="222.915" height="12" rx="2" fill="#afb8c1"/>
+<text x="488.91499999999996" y="396" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">637</text>
+<rect x="260.75" y="400.75" width="138.5" height="10.5" rx="2" fill="url(#hatch)" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 2"/>
+<text x="406" y="410" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">~400*</text>
 <text x="576" y="90" font-size="13" font-weight="600" fill="#1f2328" text-anchor="start">Memory (commit size)</text>
-<line x1="576" y1="100" x2="576" y2="364" stroke="#d1d9e0" stroke-width="1"/>
-<text x="576" y="382" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">0</text>
-<line x1="656" y1="100" x2="656" y2="364" stroke="#d1d9e0" stroke-width="1"/>
-<text x="656" y="382" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">400</text>
-<line x1="736" y1="100" x2="736" y2="364" stroke="#d1d9e0" stroke-width="1"/>
-<text x="736" y="382" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">800</text>
-<line x1="816" y1="100" x2="816" y2="364" stroke="#d1d9e0" stroke-width="1"/>
-<text x="816" y="382" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">1,200</text>
-<rect x="576" y="116" width="2" height="13" rx="2" fill="#4f5bd5"/>
-<text x="582.58" y="127" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">3</text>
-<rect x="576" y="131" width="28.360000000000003" height="13" rx="2" fill="#afb8c1"/>
-<text x="610.36" y="142" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">142</text>
-<rect x="576" y="168" width="2" height="13" rx="2" fill="#4f5bd5"/>
-<text x="583.48" y="179" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">7</text>
-<rect x="576" y="183" width="228.96" height="13" rx="2" fill="#afb8c1"/>
-<text x="810.96" y="194" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">1,145</text>
-<rect x="576" y="220" width="23.36" height="13" rx="2" fill="#4f5bd5"/>
-<text x="605.36" y="231" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">117</text>
-<rect x="576" y="235" width="99.86" height="13" rx="2" fill="#afb8c1"/>
-<text x="681.86" y="246" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">499</text>
-<rect x="576" y="272" width="23.22" height="13" rx="2" fill="#4f5bd5"/>
-<text x="605.22" y="283" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">116</text>
-<rect x="576" y="287" width="229.16" height="13" rx="2" fill="#afb8c1"/>
-<text x="811.16" y="298" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">1,146</text>
-<rect x="576" y="324" width="2" height="13" rx="2" fill="#4f5bd5"/>
-<text x="583.96" y="335" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">10</text>
-<rect x="576" y="339" width="225.51999999999998" height="13" rx="2" fill="#afb8c1"/>
-<text x="807.52" y="350" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">1,128</text>
-<text x="24" y="135" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start">Running, nothing on screen</text>
-<text x="24" y="187" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start">A 4K photo on 3 monitors</text>
-<text x="24" y="239" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start">A video on 1 monitor</text>
-<text x="24" y="291" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start">The same video on 3 monitors</text>
-<text x="24" y="343" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start">That video, paused for 10 s</text>
-<text x="24" y="412" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">One PC: Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11, a 2560×1440 and two 1920×1080 monitors.</text>
-<text x="24" y="430" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">The same 1080p H.264 video at 30 fps and the same 4K JPEG in both apps. Every process each app starts is counted.</text>
+<line x1="576" y1="100" x2="576" y2="424" stroke="#d1d9e0" stroke-width="1"/>
+<text x="576" y="442" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">0</text>
+<line x1="656" y1="100" x2="656" y2="424" stroke="#d1d9e0" stroke-width="1"/>
+<text x="656" y="442" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">400</text>
+<line x1="736" y1="100" x2="736" y2="424" stroke="#d1d9e0" stroke-width="1"/>
+<text x="736" y="442" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">800</text>
+<line x1="816" y1="100" x2="816" y2="424" stroke="#d1d9e0" stroke-width="1"/>
+<text x="816" y="442" font-size="11" font-weight="400" fill="#59636e" text-anchor="middle">1,200</text>
+<rect x="576" y="116" width="2" height="12" rx="2" fill="#4f5bd5"/>
+<text x="582.58" y="126" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">3</text>
+<rect x="576" y="130" width="28.360000000000003" height="12" rx="2" fill="#afb8c1"/>
+<text x="610.36" y="140" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">142</text>
+<text x="576" y="154" font-size="11" font-weight="400" fill="#59636e" text-anchor="start">no published data</text>
+<rect x="576" y="180" width="2" height="12" rx="2" fill="#4f5bd5"/>
+<text x="583.48" y="190" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">7</text>
+<rect x="576" y="194" width="228.96" height="12" rx="2" fill="#afb8c1"/>
+<text x="810.96" y="204" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">1,145</text>
+<text x="576" y="218" font-size="11" font-weight="400" fill="#59636e" text-anchor="start">no published data</text>
+<rect x="576" y="244" width="23.36" height="12" rx="2" fill="#4f5bd5"/>
+<text x="605.36" y="254" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">117</text>
+<rect x="576" y="258" width="99.86" height="12" rx="2" fill="#afb8c1"/>
+<text x="681.86" y="268" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">499</text>
+<rect x="576.75" y="272.75" width="48.5" height="10.5" rx="2" fill="url(#hatch)" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 2"/>
+<text x="632" y="282" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">~250*</text>
+<rect x="576" y="308" width="23.22" height="12" rx="2" fill="#4f5bd5"/>
+<text x="605.22" y="318" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">116</text>
+<rect x="576" y="322" width="229.16" height="12" rx="2" fill="#afb8c1"/>
+<text x="811.16" y="332" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">1,146</text>
+<rect x="576.75" y="336.75" width="88.5" height="10.5" rx="2" fill="url(#hatch)" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 2"/>
+<text x="672" y="346" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">~450*</text>
+<rect x="576" y="372" width="2" height="12" rx="2" fill="#4f5bd5"/>
+<text x="583.96" y="382" font-size="11" font-weight="600" fill="#1f2328" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">10</text>
+<rect x="576" y="386" width="225.51999999999998" height="12" rx="2" fill="#afb8c1"/>
+<text x="807.52" y="396" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">1,128</text>
+<rect x="576.75" y="400.75" width="88.5" height="10.5" rx="2" fill="url(#hatch)" stroke="#bc4c00" stroke-width="1.5" stroke-dasharray="4 2"/>
+<text x="672" y="410" font-size="11" font-weight="400" fill="#59636e" text-anchor="start" stroke="#ffffff" stroke-width="4" paint-order="stroke">~450*</text>
+<text x="24" y="141" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start">Running, nothing on screen</text>
+<text x="24" y="205" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start">A 4K photo on 3 monitors</text>
+<text x="24" y="269" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start">A video on 1 monitor</text>
+<text x="24" y="333" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start">The same video on 3 monitors</text>
+<text x="24" y="397" font-size="14" font-weight="400" fill="#1f2328" text-anchor="start">That video, paused for 10 s</text>
+<text x="24" y="472" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">Piko and Lively measured on one PC: Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11, a 2560×1440 and two 1920×1080</text>
+<text x="24" y="490" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">monitors, with the same 1080p H.264 video at 30 fps and the same 4K JPEG. Every process each app starts is counted.</text>
+<text x="24" y="508" font-size="12" font-weight="400" fill="#59636e" text-anchor="start">* Not measured: estimated from numbers published online and Wallpaper Engine's own documentation, default settings.</text>
 </svg>
