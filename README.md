@@ -31,9 +31,9 @@ hidden for a while it lets go of its memory as well.
 
 <table>
 <tr>
-<td align="center" width="25%"><h3>3 MB</h3><sub>memory with the engine running<br>and nothing on screen</sub></td>
-<td align="center" width="25%"><h3>0 MB</h3><sub>video memory for a picture<br>or the clock</sub></td>
-<td align="center" width="25%"><h3>0%</h3><sub>CPU and GPU while a wallpaper<br>is covered or paused</sub></td>
+<td align="center" width="25%"><h3>5.5 MB</h3><sub>download<br>(Lively: 208 MB)</sub></td>
+<td align="center" width="25%"><h3>116 MB</h3><sub>memory for one video on three monitors<br>(Lively: 1,146 MB)</sub></td>
+<td align="center" width="25%"><h3>0 MB</h3><sub>video memory once a wallpaper<br>has been covered for 10 s (Lively: 637 MB)</sub></td>
 <td align="center" width="25%"><h3>26</h3><sub>wallpapers in the box,<br>a few kilobytes each</sub></td>
 </tr>
 </table>
@@ -150,13 +150,88 @@ anything nobody can see is stopped.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/footprint-dark.svg">
-  <img src="docs/images/footprint-light.svg" width="880" alt="Memory and video memory the engine uses in eight situations, in 0.3.0 and now">
+  <img src="docs/images/footprint-light.svg" width="880" alt="Memory and video memory Piko Wallpaper and Lively Wallpaper use in five situations on the same PC">
 </picture>
 
-These are the engine's numbers on my PC: Ryzen 7 9800X3D, Radeon RX 7900 XTX, Windows 11,
-one 2560×1440 and two 1920×1080 monitors, 60 fps limit, release builds. The videos are
-1080p H.264 at 30 fps. It's one machine, not a benchmark, and I haven't measured other
-wallpaper engines on it.
+To have something to hold the numbers against, I ran [Lively Wallpaper](https://github.com/rocksdanister/lively),
+the other free and open-source option, on the same PC with the same files: Ryzen 7 9800X3D,
+Radeon RX 7900 XTX, Windows 11, one 2560×1440 and two 1920×1080 monitors. The video is
+1080p H.264 at 30 fps, the photo a 3840×2160 JPEG. It's one machine, not a benchmark.
+
+| What's on screen | Memory, Piko | Memory, Lively | Video memory, Piko | Video memory, Lively |
+|---|---|---|---|---|
+| Nothing, the app is just running | **3 MB** | 142 MB | **0 MB** | 36 MB |
+| A 4K photo on 3 monitors | **7 MB** | 1,145 MB | **0 MB** | 664 MB |
+| A video on 1 monitor | **117 MB** | 499 MB | **127 MB** | 262 MB |
+| The same video on 3 monitors | **116 MB** | 1,146 MB | **197 MB** | 637 MB |
+| That video, paused for 10 s | **10 MB** | 1,128 MB | **0 MB** | 637 MB |
+
+| The same video on 3 monitors | Piko | Lively |
+|---|---|---|
+| Processes | 1 | 5, with one mpv player per monitor |
+| CPU | 0.3% | 0.5% |
+| GPU video decoder | 6.7% | 18.8% |
+| GPU 3D | 4.0% | 6.1% |
+
+| What you install | Piko | Lively |
+|---|---|---|
+| Download | 5.5 MB | 208 MB |
+| On disk | 18 MB | 396 MB |
+
+Memory is the commit size from Task Manager's Details tab, added up over every process
+each app starts; the "Memory" column on the Processes tab only counts what Windows keeps in
+RAM at that moment, so it shows less. CPU is a share of the whole processor. Both control
+panels were closed. Lively 2.2.1 ran with its default settings, except that it was told to
+keep playing while another window is in front, which is how Piko's numbers were taken too.
+"Paused" means each app's own pause, the same thing that happens when a game goes
+fullscreen.
+
+Wallpaper Engine isn't in the chart: it's paid, and I haven't measured it the same way yet.
+What its own pages say:
+
+- When a game goes fullscreen it pauses by default, and a paused wallpaper keeps everything
+  it holds in memory. Only the "Stop (free memory)" setting lets go of it
+  ([help page](https://help.wallpaperengine.io/en/performance/game.html),
+  [developer on Steam](https://steamcommunity.com/app/431960/discussions/1/3716062344551073559)).
+- Its editor docs ask scene wallpapers to stay around 300 MB of video memory, and under
+  500 MB ([docs](https://docs.wallpaperengine.io/en/scene/performance/texture.html)).
+- With "Clone single wallpaper", one wallpaper is drawn and Windows copies it to the other
+  monitors, which costs far less than one per monitor
+  ([developer on Steam](https://steamcommunity.com/app/431960/discussions/2/3557193237108466113/)).
+- The [Steam page](https://store.steampowered.com/app/431960/Wallpaper_Engine/) asks for at
+  least 1 GB of RAM and 512 MB of disk, and recommends a graphics card with 2 GB of video
+  memory.
+
+The numbers other people have published for it, from about 110 to 320 MB of RAM, come from
+other machines, other wallpapers and other ways of measuring, so they can't sit in the table
+above. If you have it and measure it like this, I'll gladly add the results.
+
+Why Piko comes out lighter:
+
+- **A video is decoded once**, however many monitors show it. Lively starts a player per
+  monitor, so it decodes the same file three times.
+- **Pictures and the clock never open a GPU device.** They're drawn once in software and
+  handed to Windows to show, so the graphics driver isn't even loaded for them.
+- **A covered wallpaper lets go.** After ten seconds paused it's swapped for a still of its
+  last frame, and its decoder or GPU device is closed. When it comes back, it picks up from
+  the same frame. Lively's pause stops the frames, but its players keep their memory.
+- **Video buffers stay at the video's own size** when it's stretched to a bigger screen;
+  the compositor scales it for free.
+- **The video thread sleeps until the next frame is due**, instead of waking up on every
+  refresh of every monitor.
+
+Shaders are drawn on the GPU 60 times a second, so they cost what they cost (about 1% CPU,
+185 MB of video memory on three monitors); the frame-rate limit in Settings is the knob for
+that. Web wallpapers bring a whole browser engine with them (WebView2), which is why none
+is bundled: three of them take about 600 MB across the browser's processes.
+
+<details>
+<summary>Piko 0.3.0 and now</summary>
+
+<br>
+
+The same PC, the engine alone, 60 fps limit, release builds. The first number is 0.3.0, the
+bold one is the code on `main`, which goes out with the next release.
 
 | What's on screen | CPU | Memory | Video memory |
 |---|---|---|---|
@@ -171,31 +246,11 @@ wallpaper engines on it.
 | Video and clock, paused 10 s | 0% | 421 → **15 MB** | 494 → **0 MB** |
 | A shader on 3 monitors, paused 10 s | 0% | 226 → **24 MB** | 185 → **0 MB** |
 
-The first number is 0.3.0, the bold one is the code on `main`, which goes out with the next
-release. CPU is a share of the whole processor, as Task Manager shows it. Memory is the
-commit size from Task Manager's Details tab: everything the process holds. The "Memory"
-column on the Processes tab only counts the part Windows keeps in RAM at that moment, so
-it shows less.
+In 0.3.0 a picture also kept one CPU core busy on Radeon cards: the driver spins on a new
+swap chain until it has been presented a few dozen times, and a picture is presented once.
+Now a picture never opens a swap chain at all.
 
-What makes the difference:
-
-- **A video is decoded once**, however many monitors show it.
-- **The video thread sleeps until the next frame is due**, instead of waking up on every
-  refresh of every monitor.
-- **Video buffers stay at the video's own size** when it's stretched to a bigger screen;
-  the compositor scales it for free.
-- **Pictures and the clock never open a GPU device.** They're drawn once in software and
-  handed to Windows to show, so the graphics driver isn't even loaded for them. In 0.3.0 a
-  picture also kept one CPU core busy on Radeon cards: the driver spins on a new swap chain
-  until it has been presented a few dozen times, and a picture is presented once.
-- **A paused wallpaper goes to sleep.** After ten seconds it's swapped for a still of its
-  last frame, and its decoder or GPU device is closed. When it comes back, it picks up
-  from the same frame.
-
-Shaders are drawn on the GPU 60 times a second, so they cost what they cost; the frame-rate
-limit in Settings is the knob for that. Web wallpapers bring a whole browser engine with
-them (WebView2), which is why none is bundled: three of them take about 600 MB across the
-browser's processes.
+</details>
 
 ## Install
 
@@ -326,26 +381,28 @@ A wallpaper can also be a web page: a folder with an `index.html` and a small ma
 in: it reads its own folder and nothing else, and stays off the network unless its manifest
 asks for it.
 
-## Piko and Wallpaper Engine
+## Piko, Wallpaper Engine and Lively
 
 Wallpaper Engine is the reason most people know live wallpapers exist, and it does far more
-than Piko does today. Piko is for people who want the simple part of that, for free, in the
-open, and light.
+than Piko does today. Lively is the free, open-source one most people find next. Piko is for
+people who want the simple part of that, for free, in the open, and light.
 
-| | Piko Wallpaper | Wallpaper Engine |
-|---|---|---|
-| Price | Free | Paid |
-| Source code | Open, GPL-3.0-or-later | Closed |
-| How you get it | An installer from this page, no account | Steam, with a Steam account |
-| Wallpaper format | Open and documented: a folder with a TOML file | Its own format, made in its editor |
-| Native code in wallpapers | Never. Packages are data only | Application wallpapers can run programs |
-| Scripting | A CLI that covers everything, with JSON output | Command-line switches |
-| Wallpapers to pick from | 26 bundled, plus a few online sources | The Steam Workshop |
-| Scene wallpapers and an editor | Not yet | Yes |
-| Web wallpapers | Yes, sandboxed | Yes |
-| Audio-reactive wallpapers | Yes | Yes |
-| Playlists | Yes | Yes |
-| Platforms | Windows now, Linux and macOS later | Windows, with an Android companion |
+| | Piko Wallpaper | Wallpaper Engine | Lively Wallpaper |
+|---|---|---|---|
+| Price | Free | Paid | Free |
+| Source code | Open, GPL-3.0-or-later | Closed | Open, GPL-3.0 |
+| How you get it | A 5.5 MB installer, no account | Steam, with a Steam account | A 208 MB installer or the Microsoft Store |
+| Engine | Native, in Rust | Closed | .NET, with mpv and WebView2 |
+| A video on 3 monitors | [116 MB memory, 197 MB video memory](#how-light-is-it) | Not measured yet | [1,146 MB memory, 637 MB video memory](#how-light-is-it) |
+| Wallpaper format | Open and documented: a folder with a TOML file | Its own format, made in its editor | Its own: a folder with a JSON file |
+| Native code in wallpapers | Never. Packages are data only | Application wallpapers can run programs | Application wallpapers can run programs |
+| Scripting | A CLI that covers everything, with JSON output | Command-line switches | Command-line controls |
+| Wallpapers to pick from | 26 bundled, plus a few online sources | The Steam Workshop | 12 bundled, plus any video, page or YouTube link |
+| Scene wallpapers and an editor | Not yet | Yes | No |
+| Web wallpapers | Yes, sandboxed | Yes | Yes |
+| Audio-reactive wallpapers | Yes | Yes | Yes |
+| Playlists | Yes | Yes | No |
+| Platforms | Windows now, Linux and macOS later | Windows, with an Android companion | Windows |
 
 If you already own Wallpaper Engine, you don't have to choose: Discover reads the video
 wallpapers Steam has already downloaded for it and imports them from disk.
