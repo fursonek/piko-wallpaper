@@ -22,7 +22,7 @@ use raw_window_handle::{
 };
 use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
-use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_HARDWARE;
+use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
     ID3D11DeviceContext, ID3D11Texture2D,
@@ -451,9 +451,12 @@ impl OverlayDevices {
             let devices = Rc::new(unsafe {
                 let mut device = None;
                 let mut context = None;
+                // The software rasterizer: overlays are updated rarely and drawn by the
+                // compositor, and a hardware device would load the GPU driver with its threads
+                // and memory just to hold a few bitmaps.
                 D3D11CreateDevice(
                     None,
-                    D3D_DRIVER_TYPE_HARDWARE,
+                    D3D_DRIVER_TYPE_WARP,
                     HMODULE::default(),
                     D3D11_CREATE_DEVICE_BGRA_SUPPORT,
                     None,
