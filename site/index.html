@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Piko Wallpaper: live wallpapers for Windows, without the weight</title>
-<meta name="description" content="Free, open source live wallpapers for Windows 10 and 11. Shaders, videos and images behind your desktop icons, stopped whenever you can't see them. No Steam, no account.">
+<meta name="description" content="Free, open source live wallpapers for Windows 10 and 11. Shaders, videos, pictures and web pages behind your desktop icons, stopped whenever you can't see them. No Steam, no account.">
 <meta name="color-scheme" content="dark">
 <meta name="theme-color" content="#07080c">
 <meta property="og:type" content="website">
@@ -91,20 +91,20 @@
 <section class="chapter" data-key="layers" data-label="Behind your icons">
   <div class="say"><div class="say-inner">
     <h2>Behind your icons.</h2>
-    <p>Shaders, videos and images, drawn under the desktop. A clock too, if you want one.</p>
+    <p>Shaders, videos, pictures and web pages, drawn under the desktop. A clock too, if you want one.</p>
   </div></div>
 </section>
 
 <section class="chapter" data-key="multi" data-label="Every monitor">
   <div class="say"><div class="say-inner">
     <h2>Every monitor on its own.</h2>
-    <p>Drag a wallpaper onto a display. That's the whole setup.</p>
+    <p>Drag a wallpaper onto a display. That's the whole setup. A video on three of them is decoded once.</p>
   </div></div>
 </section>
 
 <section class="chapter chapter-long" data-key="gallery" data-label="Wallpapers" id="wallpapers">
   <div class="say"><div class="say-inner">
-    <h2><span id="count">24</span> in the box.</h2>
+    <h2><span id="count">26</span> in the box.</h2>
     <p class="now"><b id="now-name">Aurora</b> <span id="now-about"></span></p>
     <p class="hint" id="now-hint" hidden>This one reacts. Move over the screen and click it.</p>
   </div></div>
@@ -114,7 +114,7 @@
   <div class="say"><div class="say-inner">
     <h2>Covered? It stops.</h2>
     <p class="meter"><b id="meter">0</b> frames a second</p>
-    <p>A fullscreen game, a maximized window, a locked PC. No frames, no GPU work.</p>
+    <p>A fullscreen game, a maximized window, a locked PC. No frames, no GPU work, and ten seconds later no video memory either.</p>
   </div></div>
 </section>
 
@@ -124,9 +124,30 @@
 
     <div class="stats">
       <div class="stat"><b data-count="0" data-suffix="%">0%</b><span>CPU and GPU while the wallpaper is covered or paused</span></div>
-      <div class="stat"><b data-count="15" data-prefix="~" data-suffix=" MB">~15 MB</b><span>memory with the engine running and nothing on screen</span></div>
-      <div class="stat"><b data-count="2.5" data-prefix="~" data-suffix="%">~2.5%</b><span>of one CPU core per monitor for a shader at 60 fps</span></div>
+      <div class="stat"><b data-count="3" data-suffix=" MB">3 MB</b><span>memory with the engine running and nothing on screen</span></div>
+      <div class="stat"><b data-count="0" data-suffix=" MB">0 MB</b><span>video memory for a picture or the clock</span></div>
+      <div class="stat"><b data-count="197" data-suffix=" MB">197 MB</b><span>video memory for a video and a clock on three monitors, down from 490</span></div>
     </div>
+
+    <figure class="footprint" aria-labelledby="footprint-title">
+      <div class="footprint-head">
+        <div>
+          <h3 id="footprint-title">What the engine holds</h3>
+          <p class="legend"><span class="key key-before"></span>0.3.0 <span class="key key-now"></span>Now, on main</p>
+        </div>
+        <div class="switch" role="group" aria-label="Measure">
+          <button type="button" data-measure="vram" aria-pressed="true">Video memory</button>
+          <button type="button" data-measure="ram" aria-pressed="false">Memory</button>
+        </div>
+      </div>
+      <table class="fp" id="footprint">
+        <thead><tr><th scope="col">On screen</th><td aria-hidden="true"></td><th scope="col" class="fp-num">0.3.0 → now</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <figcaption class="small">Measured on one PC: Windows 11, Ryzen 7 9800X3D, Radeon RX 7900 XTX,
+        a 2560×1440 and two 1920×1080 monitors. Videos are 1080p at 30 fps. Memory is the commit
+        size Task Manager shows on its Details tab.</figcaption>
+    </figure>
 
     <div class="table-scroll" tabindex="0" role="region" aria-label="Comparison table">
       <table class="table">
@@ -145,8 +166,7 @@
       </table>
     </div>
 
-    <p class="small">Piko's numbers are from one PC: Windows 11, three monitors, Radeon RX 7900
-      XTX. Wallpaper Engine has the Steam Workshop, scene and web wallpapers; Piko doesn't
+    <p class="small">Wallpaper Engine has the Steam Workshop and scene wallpapers; Piko doesn't
       yet. Already own it? Piko imports the videos it has downloaded.</p>
   </div>
 </section>

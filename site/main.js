@@ -641,4 +641,51 @@ async function main() {
   requestAnimationFrame(frame);
 }
 
+// ---------------------------------------------------------------------------------------
+// What the engine holds: the same numbers as the chart in the README
+// ---------------------------------------------------------------------------------------
+
+// Megabytes: video memory in 0.3.0 and now, then memory (commit size) in 0.3.0 and now.
+const FOOTPRINT = [
+  ['The clock on every monitor', 40, 0, 86, 8],
+  ['A picture on 3 monitors', 232, 0, 292, 7],
+  ['A video on 1 monitor', 171, 127, 118, 117],
+  ['The same video on 3 monitors', 457, 197, 334, 116],
+  ['Video and clock on 3 monitors', 490, 197, 415, 122],
+  ['3 different videos', 487, 443, 348, 349],
+  ['A shader on 3 monitors', 185, 185, 226, 226],
+  ['Video and clock, paused 10 s', 494, 0, 421, 15],
+];
+
+function footprint() {
+  const table = $('footprint');
+  if (!table) return;
+  const body = table.tBodies[0];
+  const rows = FOOTPRINT.map(([label]) => {
+    const row = body.insertRow();
+    row.innerHTML = '<th scope="row"></th><td class="fp-track" aria-hidden="true"><i class="fp-line"></i><i class="fp-dot fp-before"></i><i class="fp-dot fp-now"></i></td><td class="fp-num"></td>';
+    row.cells[0].textContent = label;
+    return row;
+  });
+  const buttons = [...document.querySelectorAll('[data-measure]')];
+  const show = (measure) => {
+    const at = measure === 'vram' ? 1 : 3;
+    const max = 500;
+    const pct = (mb) => `${(Math.min(mb, max) / max) * 100}%`;
+    FOOTPRINT.forEach((entry, i) => {
+      const [before, now] = [entry[at], entry[at + 1]];
+      const [line, dotBefore, dotNow] = rows[i].cells[1].children;
+      line.style.left = pct(Math.min(before, now));
+      line.style.width = pct(Math.abs(before - now));
+      dotBefore.style.left = pct(before);
+      dotNow.style.left = pct(now);
+      rows[i].cells[2].innerHTML = before === now ? `<b>${now} MB</b>` : `<s>${before}</s> → <b>${now} MB</b>`;
+    });
+    for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.measure === measure));
+  };
+  for (const button of buttons) button.addEventListener('click', () => show(button.dataset.measure));
+  show('vram');
+}
+
+footprint();
 main();
