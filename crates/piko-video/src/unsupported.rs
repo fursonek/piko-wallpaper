@@ -48,4 +48,8 @@ impl Player {
     pub(crate) fn stats(&self) -> VideoStats {
         match *self {}
     }
+
+    pub(crate) fn snapshot(&self) -> Result<Vec<u8>, VideoError> {
+        match *self {}
+    }
 }

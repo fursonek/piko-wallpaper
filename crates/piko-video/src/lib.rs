@@ -66,6 +66,7 @@
 
 use std::fmt;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 pub use piko_core::FitMode;
 
@@ -112,6 +113,9 @@ pub struct VideoOptions {
     pub fps_limit: u32,
     /// Which GPU to use.
     pub gpu: GpuPreference,
+    /// Where playback starts. Ignored when another window is already playing the file: the
+    /// new window joins it where it is.
+    pub start: Duration,
 }
 
 impl Default for VideoOptions {
@@ -122,6 +126,7 @@ impl Default for VideoOptions {
             fit: FitMode::Cover,
             fps_limit: 0,
             gpu: GpuPreference::Display,
+            start: Duration::ZERO,
         }
     }
 }
@@ -136,6 +141,8 @@ pub struct VideoStats {
     pub loops: u64,
     /// Whether the player is currently playing (not paused, not ended, not failed).
     pub playing: bool,
+    /// Time in the video of the last frame decoded.
+    pub position: Duration,
 }
 
 /// Errors reported by [`VideoPlayer`].
@@ -159,6 +166,8 @@ pub enum VideoError {
     Platform { context: &'static str, message: String, hresult: HResult },
     #[error("the video player's render thread has stopped")]
     Stopped,
+    #[error("no video frame has been decoded yet")]
+    NoFrame,
 }
 
 /// A Windows `HRESULT` (or `0` on other platforms), printed as hex.
@@ -238,6 +247,13 @@ impl VideoPlayer {
     /// Playback counters.
     pub fn stats(&self) -> VideoStats {
         self.inner.stats()
+    }
+
+    /// The frame on screen as the window shows it (fitted, with black borders): opaque BGRA,
+    /// top row first, one pixel for each pixel of the window. Blocks until the GPU has copied
+    /// it, a few milliseconds.
+    pub fn snapshot(&self) -> Result<Vec<u8>, VideoError> {
+        self.inner.snapshot()
     }
 }
 

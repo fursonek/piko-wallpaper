@@ -18,8 +18,10 @@ use windows::Win32::Graphics::Direct3D::{
     D3D_FEATURE_LEVEL_10_0, D3D_FEATURE_LEVEL_10_1, D3D_FEATURE_LEVEL_11_0, D3D_FEATURE_LEVEL_11_1,
 };
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_SDK_VERSION,
-    D3D11CreateDevice, ID3D11Device, ID3D11DeviceContext, ID3D11Multithread, ID3D11Texture2D,
+    D3D11_BIND_RENDER_TARGET, D3D11_CPU_ACCESS_READ, D3D11_CREATE_DEVICE_BGRA_SUPPORT,
+    D3D11_CREATE_DEVICE_VIDEO_SUPPORT, D3D11_MAP_READ, D3D11_MAPPED_SUBRESOURCE, D3D11_SDK_VERSION,
+    D3D11_TEXTURE2D_DESC, D3D11_USAGE_DEFAULT, D3D11_USAGE_STAGING, D3D11CreateDevice,
+    ID3D11Device, ID3D11DeviceContext, ID3D11Multithread, ID3D11Texture2D,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
     DXGI_ALPHA_MODE_IGNORE, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_FORMAT_UNKNOWN, DXGI_SAMPLE_DESC,
@@ -174,7 +176,16 @@ impl Player {
             frames_presented: self.output.frames.load(Ordering::Relaxed),
             loops: self.source.shared.loops.load(Ordering::Relaxed),
             playing: self.output.playing.load(Ordering::Relaxed),
+            position: Duration::from_nanos(
+                self.source.shared.position.load(Ordering::Relaxed).saturating_mul(100),
+            ),
         }
+    }
+
+    pub(crate) fn snapshot(&self) -> Result<Vec<u8>, VideoError> {
+        let (reply, answer) = mpsc::sync_channel(1);
+        self.source.send(Msg::Snapshot(self.id, reply))?;
+        answer.recv().map_err(|_| VideoError::Stopped)?
     }
 }
 
@@ -334,6 +345,8 @@ struct Shared {
     failed: AtomicBool,
     video_size: Mutex<Option<(u32, u32)>>,
     loops: AtomicU64,
+    /// Timestamp of the last frame decoded, in 100 ns units.
+    position: AtomicU64,
 }
 
 impl Shared {
@@ -378,6 +391,7 @@ enum Msg {
     Volume(f32),
     Fit(u64, FitMode),
     Resize(u64, u32, u32),
+    Snapshot(u64, SyncSender<Result<Vec<u8>, VideoError>>),
     Engine {
         event: MF_MEDIA_ENGINE_EVENT,
         param1: usize,
@@ -917,6 +931,8 @@ struct Renderer {
     shared: Arc<Shared>,
     looping: bool,
     volume: f32,
+    /// Where to seek once the file is open.
+    start: Duration,
     /// The engine is playing: at least one output wants frames.
     playing: bool,
     /// Rendering stopped after a fatal error.
@@ -1017,6 +1033,7 @@ impl Renderer {
                 shared,
                 looping: options.looping,
                 volume,
+                start: options.start,
                 playing: false,
                 failed: false,
                 metadata_loaded: false,
@@ -1107,6 +1124,9 @@ impl Renderer {
                 }
             }
             Msg::Resize(id, width, height) => self.resize(id, width, height),
+            Msg::Snapshot(id, reply) => {
+                let _ = reply.send(self.snapshot(id));
+            }
             Msg::Engine { event, param1, param2 } => self.on_engine_event(event, param1, param2),
         }
         true
@@ -1227,6 +1247,14 @@ impl Renderer {
                     return;
                 }
                 self.apply_audio_selection();
+                // Any seek leaves the decoder holding ~10% more video memory, so only when asked.
+                if !self.start.is_zero() {
+                    // SAFETY: valid engine.
+                    if let Err(e) = unsafe { self.engine.SetCurrentTime(self.start.as_secs_f64()) }
+                    {
+                        tracing::debug!("cannot start at {:?}: {e}", self.start);
+                    }
+                }
             }
             MF_MEDIA_ENGINE_EVENT_FORMATCHANGE => {
                 self.update_video_size();
@@ -1368,6 +1396,7 @@ impl Renderer {
                 _ => {}
             }
             self.last_pts = Some(pts);
+            self.shared.position.store(pts.max(0) as u64, Ordering::Relaxed);
             self.last_frame_at = Some(Instant::now());
             self.has_frame = true;
         }
@@ -1397,6 +1426,69 @@ impl Renderer {
             if self.outputs[index].needs_redraw {
                 self.present(index);
             }
+        }
+    }
+
+    /// The current frame as `id`'s window shows it, read back from the GPU.
+    fn snapshot(&self, id: u64) -> Result<Vec<u8>, VideoError> {
+        let output = self.outputs.iter().find(|o| o.id == id).ok_or(VideoError::Stopped)?;
+        let display = self.display_size.filter(|_| self.has_frame).ok_or(VideoError::NoFrame)?;
+        let (width, height) = (output.width, output.height);
+        let rects = fit::compute(display, (width, height), output.fit);
+        let src = MFVideoNormalizedRect {
+            left: rects.src[0],
+            top: rects.src[1],
+            right: rects.src[2],
+            bottom: rects.src[3],
+        };
+        let dst = RECT {
+            left: rects.dst[0],
+            top: rects.dst[1],
+            right: rects.dst[2],
+            bottom: rects.dst[3],
+        };
+        let black = MFARGB { rgbBlue: 0, rgbGreen: 0, rgbRed: 0, rgbAlpha: 255 };
+        let mut desc = D3D11_TEXTURE2D_DESC {
+            Width: width,
+            Height: height,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_B8G8R8A8_UNORM,
+            SampleDesc: DXGI_SAMPLE_DESC { Count: 1, Quality: 0 },
+            Usage: D3D11_USAGE_DEFAULT,
+            BindFlags: D3D11_BIND_RENDER_TARGET.0 as u32,
+            ..Default::default()
+        };
+        let error = |e: windows::core::Error| device_error("copying the current frame", &e);
+        // SAFETY: valid device, context and engine, used from their owner thread; the mapped
+        // memory is read within its pitch and released before returning.
+        unsafe {
+            let mut target = None;
+            self.device.CreateTexture2D(&desc, None, Some(&mut target)).map_err(error)?;
+            let target = target.ok_or(VideoError::Stopped)?;
+            self.engine
+                .TransferVideoFrame(&target, Some(&src), &dst, Some(&black))
+                .map_err(error)?;
+            desc.Usage = D3D11_USAGE_STAGING;
+            desc.BindFlags = 0;
+            desc.CPUAccessFlags = D3D11_CPU_ACCESS_READ.0 as u32;
+            let mut staging = None;
+            self.device.CreateTexture2D(&desc, None, Some(&mut staging)).map_err(error)?;
+            let staging = staging.ok_or(VideoError::Stopped)?;
+            self.context.CopyResource(&staging, &target);
+            let mut mapped = D3D11_MAPPED_SUBRESOURCE::default();
+            self.context.Map(&staging, 0, D3D11_MAP_READ, 0, Some(&mut mapped)).map_err(error)?;
+            let row = width as usize * 4;
+            let mut pixels = Vec::with_capacity(row * height as usize);
+            for y in 0..height as usize {
+                let line = mapped.pData.cast::<u8>().add(y * mapped.RowPitch as usize);
+                pixels.extend_from_slice(std::slice::from_raw_parts(line, row));
+            }
+            self.context.Unmap(&staging, 0);
+            for pixel in pixels.as_chunks_mut::<4>().0 {
+                pixel[3] = 255;
+            }
+            Ok(pixels)
         }
     }
 
