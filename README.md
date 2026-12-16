@@ -31,8 +31,8 @@ hidden for a while it lets go of its memory as well.
 
 <table>
 <tr>
-<td align="center" width="25%"><h3>5.5 MB</h3><sub>download<br>(Lively: 208 MB)</sub></td>
-<td align="center" width="25%"><h3>116 MB</h3><sub>memory for one video on three monitors<br>(Lively: 1,146 MB)</sub></td>
+<td align="center" width="25%"><h3>38× smaller</h3><sub>download than Lively<br>(5.5 MB vs 208 MB)</sub></td>
+<td align="center" width="25%"><h3>−90% memory</h3><sub>next to Lively, one video on three monitors<br>(116 MB vs 1,146 MB)</sub></td>
 <td align="center" width="25%"><h3>0 MB</h3><sub>video memory once a wallpaper<br>has been covered for 10 s (Lively: 637 MB)</sub></td>
 <td align="center" width="25%"><h3>26</h3><sub>wallpapers in the box,<br>a few kilobytes each</sub></td>
 </tr>
@@ -148,9 +148,22 @@ The engine is one small background process. The app is a separate process that o
 while its window is open. Each kind of wallpaper takes the cheapest way onto the screen, and
 anything nobody can see is stopped.
 
+<table>
+<tr>
+<td align="center" width="25%"><h3>−90%</h3><sub><b>memory</b> next to Lively,<br>one video on three monitors<br>(116 MB vs 1,146 MB)</sub></td>
+<td align="center" width="25%"><h3>−69%</h3><sub><b>video memory</b> next to Lively,<br>the same video<br>(197 MB vs 637 MB)</sub></td>
+<td align="center" width="25%"><h3>−64%</h3><sub><b>GPU video decoder</b> load,<br>because the video is decoded once<br>(6.7% vs 18.8%)</sub></td>
+<td align="center" width="25%"><h3>−99%</h3><sub><b>memory while paused</b>,<br>say under a fullscreen game<br>(10 MB vs 1,128 MB)</sub></td>
+</tr>
+</table>
+
+Against Wallpaper Engine's estimated\* numbers, the same video on three monitors comes to
+about 74% less memory and 51% less video memory, and a paused wallpaper to about 98% less
+memory and no video memory at all.
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/footprint-dark.svg">
-  <img src="docs/images/footprint-light.svg" width="880" alt="Memory and video memory Piko Wallpaper and Lively Wallpaper use in five situations on the same PC">
+  <img src="docs/images/footprint-light.svg" width="880" alt="Memory and video memory Piko Wallpaper and Lively Wallpaper use in five situations on the same PC, with estimates for Wallpaper Engine">
 </picture>
 
 To have something to hold the numbers against, I ran [Lively Wallpaper](https://github.com/rocksdanister/lively),
@@ -158,25 +171,32 @@ the other free and open-source option, on the same PC with the same files: Ryzen
 Radeon RX 7900 XTX, Windows 11, one 2560×1440 and two 1920×1080 monitors. The video is
 1080p H.264 at 30 fps, the photo a 3840×2160 JPEG. It's one machine, not a benchmark.
 
-| What's on screen | Memory, Piko | Memory, Lively | Video memory, Piko | Video memory, Lively |
-|---|---|---|---|---|
-| Nothing, the app is just running | **3 MB** | 142 MB | **0 MB** | 36 MB |
-| A 4K photo on 3 monitors | **7 MB** | 1,145 MB | **0 MB** | 664 MB |
-| A video on 1 monitor | **117 MB** | 499 MB | **127 MB** | 262 MB |
-| The same video on 3 monitors | **116 MB** | 1,146 MB | **197 MB** | 637 MB |
-| That video, paused for 10 s | **10 MB** | 1,128 MB | **0 MB** | 637 MB |
+Each cell is memory / video memory. Under the other apps' numbers is how much less Piko
+holds.
 
-| The same video on 3 monitors | Piko | Lively |
-|---|---|---|
-| Processes | 1 | 5, with one mpv player per monitor |
-| CPU | 0.3% | 0.5% |
-| GPU video decoder | 6.7% | 18.8% |
-| GPU 3D | 4.0% | 6.1% |
+| What's on screen | Piko | Lively 2.2.1 | Wallpaper Engine\* |
+|---|---|---|---|
+| Nothing, the app is just running | **3 / 0 MB** | 142 / 36 MB<br>**Piko −98% / −100%** | no published data |
+| A 4K photo on 3 monitors | **7 / 0 MB** | 1,145 / 664 MB<br>**Piko −99% / −100%** | no published data |
+| A video on 1 monitor | **117 / 127 MB** | 499 / 262 MB<br>**Piko −77% / −52%** | ~250 / ~150 MB<br>Piko about −53% / −15% |
+| The same video on 3 monitors | **116 / 197 MB** | 1,146 / 637 MB<br>**Piko −90% / −69%** | ~450 / ~400 MB<br>Piko about −74% / −51% |
+| That video, paused for 10 s | **10 / 0 MB** | 1,128 / 637 MB<br>**Piko −99% / −100%** | ~450 / ~400 MB<br>Piko about −98% / −100% |
 
-| What you install | Piko | Lively |
-|---|---|---|
-| Download | 5.5 MB | 208 MB |
-| On disk | 18 MB | 396 MB |
+\* Wallpaper Engine is not measured; these are my estimates from numbers published online
+and from its own documentation, for its default settings. See
+[how they're worked out](#wallpaper-engine-estimates) below.
+
+| The same video on 3 monitors | Piko | Lively | Piko next to Lively |
+|---|---|---|---|
+| Processes | 1 | 5, with one mpv player per monitor | **5× fewer** |
+| CPU | 0.3% | 0.5% | **−40%** |
+| GPU video decoder | 6.7% | 18.8% | **−64%** |
+| GPU 3D | 4.0% | 6.1% | **−34%** |
+
+| What you install | Piko | Lively | Piko next to Lively |
+|---|---|---|---|
+| Download | 5.5 MB | 208 MB | **38× smaller** |
+| On disk | 18 MB | 396 MB | **22× smaller** |
 
 Memory is the commit size from Task Manager's Details tab, added up over every process
 each app starts; the "Memory" column on the Processes tab only counts what Windows keeps in
@@ -186,25 +206,35 @@ keep playing while another window is in front, which is how Piko's numbers were 
 "Paused" means each app's own pause, the same thing that happens when a game goes
 fullscreen.
 
-Wallpaper Engine isn't in the chart: it's paid, and I haven't measured it the same way yet.
-What its own pages say:
+<a id="wallpaper-engine-estimates"></a>
+**Wallpaper Engine estimates.** It's paid and I haven't measured it, so its column is worked
+out from what's published:
 
-- When a game goes fullscreen it pauses by default, and a paused wallpaper keeps everything
-  it holds in memory. Only the "Stop (free memory)" setting lets go of it
+- **A video on 1 monitor, ~250 / ~150 MB.** Published figures for one video wallpaper run
+  from about 110 MB ([Unknown Tech](https://unknown-technology.com/learn-the-truth-about-how-windows-customization-really-impacts-your-system/))
+  to 320 MB ([ColorWall](https://github.com/Colorwall/Colorwall)). Those come from Task
+  Manager's Processes tab, which shows less than the commit size used here, so I put it in
+  the upper half. A [1080p test](http://www.todayhumor.co.kr/board/view.php?no=331876&table=computer)
+  saw video memory go up by 88 MB, and on this PC a Media Foundation player, the kind
+  Wallpaper Engine uses, held 127 to 171 MB for this video.
+- **The same video on 3 monitors, ~450 / ~400 MB.** By default each monitor gets its own
+  copy of the wallpaper, so each decodes the video itself; they share one process, so the
+  process's own overhead isn't tripled. "Clone single wallpaper" draws it once and lets
+  Windows copy it to the other monitors
+  ([developer on Steam](https://steamcommunity.com/app/431960/discussions/2/3557193237108466113/)),
+  which should bring it close to the one-monitor numbers.
+- **Paused, ~450 / ~400 MB.** When a game goes fullscreen it pauses by default, and its
+  developers say a paused wallpaper keeps everything in memory. Only the "Stop (free
+  memory)" setting lets go of it
   ([help page](https://help.wallpaperengine.io/en/performance/game.html),
   [developer on Steam](https://steamcommunity.com/app/431960/discussions/1/3716062344551073559)).
-- Its editor docs ask scene wallpapers to stay around 300 MB of video memory, and under
-  500 MB ([docs](https://docs.wallpaperengine.io/en/scene/performance/texture.html)).
-- With "Clone single wallpaper", one wallpaper is drawn and Windows copies it to the other
-  monitors, which costs far less than one per monitor
-  ([developer on Steam](https://steamcommunity.com/app/431960/discussions/2/3557193237108466113/)).
-- The [Steam page](https://store.steampowered.com/app/431960/Wallpaper_Engine/) asks for at
-  least 1 GB of RAM and 512 MB of disk, and recommends a graphics card with 2 GB of video
-  memory.
+- **Nothing on screen and a 4K photo:** I found no published numbers, so there's no estimate.
 
-The numbers other people have published for it, from about 110 to 320 MB of RAM, come from
-other machines, other wallpapers and other ways of measuring, so they can't sit in the table
-above. If you have it and measure it like this, I'll gladly add the results.
+For scale, its [Steam page](https://store.steampowered.com/app/431960/Wallpaper_Engine/)
+asks for at least 1 GB of RAM and recommends a graphics card with 2 GB of video memory, and
+its [editor docs](https://docs.wallpaperengine.io/en/scene/performance/texture.html) ask
+scene wallpapers to stay around 300 MB of video memory. If you have it and measure it the
+way the table above was measured, I'll replace the estimates with the real numbers.
 
 Why Piko comes out lighter:
 
@@ -393,7 +423,7 @@ people who want the simple part of that, for free, in the open, and light.
 | Source code | Open, GPL-3.0-or-later | Closed | Open, GPL-3.0 |
 | How you get it | A 5.5 MB installer, no account | Steam, with a Steam account | A 208 MB installer or the Microsoft Store |
 | Engine | Native, in Rust | Closed | .NET, with mpv and WebView2 |
-| A video on 3 monitors | [116 MB memory, 197 MB video memory](#how-light-is-it) | Not measured yet | [1,146 MB memory, 637 MB video memory](#how-light-is-it) |
+| A video on 3 monitors | [116 MB memory, 197 MB video memory](#how-light-is-it) | [~450 MB memory, ~400 MB video memory, estimated\*](#wallpaper-engine-estimates) | [1,146 MB memory, 637 MB video memory](#how-light-is-it) |
 | Wallpaper format | Open and documented: a folder with a TOML file | Its own format, made in its editor | Its own: a folder with a JSON file |
 | Native code in wallpapers | Never. Packages are data only | Application wallpapers can run programs | Application wallpapers can run programs |
 | Scripting | A CLI that covers everything, with JSON output | Command-line switches | Command-line controls |
