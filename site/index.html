@@ -123,8 +123,8 @@
     <h2>Free. Open. No Steam.</h2>
 
     <div class="stats">
-      <div class="stat"><b data-count="5.5" data-suffix=" MB">5.5 MB</b><span>download. Lively's installer is 208 MB</span></div>
-      <div class="stat"><b data-count="116" data-suffix=" MB">116 MB</b><span>memory for one video on three monitors. Lively takes 1,146 MB</span></div>
+      <div class="stat"><b data-count="38" data-suffix="×">38×</b><span>smaller download than Lively: 5.5 MB against 208 MB</span></div>
+      <div class="stat"><b data-count="90" data-prefix="−" data-suffix="%">−90%</b><span>memory next to Lively for one video on three monitors: 116 MB against 1,146 MB</span></div>
       <div class="stat"><b data-count="0" data-suffix=" MB">0 MB</b><span>video memory once a wallpaper has been covered for 10 s. Lively keeps 637 MB</span></div>
       <div class="stat"><b data-count="0" data-suffix="%">0%</b><span>CPU and GPU while the wallpaper is covered or paused</span></div>
     </div>
@@ -132,8 +132,8 @@
     <figure class="footprint" aria-labelledby="footprint-title">
       <div class="footprint-head">
         <div>
-          <h3 id="footprint-title">Piko and Lively on the same PC</h3>
-          <p class="legend"><span class="key key-piko"></span>Piko <span class="key key-lively"></span>Lively 2.2.1</p>
+          <h3 id="footprint-title">What each app holds</h3>
+          <p class="legend"><span><span class="key key-piko"></span>Piko</span> <span><span class="key key-lively"></span>Lively 2.2.1</span> <span><span class="key key-we"></span>Wallpaper Engine, estimated*</span></p>
         </div>
         <div class="switch" role="group" aria-label="Measure">
           <button type="button" data-measure="vram" aria-pressed="true">Video memory</button>
@@ -141,13 +141,15 @@
         </div>
       </div>
       <table class="fp" id="footprint">
-        <thead><tr><th scope="col">On screen</th><td aria-hidden="true"></td><th scope="col" class="fp-num">Piko / Lively</th></tr></thead>
+        <thead><tr><th scope="col">On screen</th><td aria-hidden="true"></td><th scope="col" class="fp-num">Piko / Lively / Wallpaper Engine*</th></tr></thead>
         <tbody></tbody>
       </table>
-      <figcaption class="small">Measured on one PC: Windows 11, Ryzen 7 9800X3D, Radeon RX 7900 XTX,
-        a 2560×1440 and two 1920×1080 monitors. Both apps got the same 1080p video at 30 fps and
-        the same 4K photo. Memory is the commit size Task Manager shows on its Details tab, added
-        up over every process each app starts. Wallpaper Engine is paid and isn't measured yet.</figcaption>
+      <figcaption class="small">Piko and Lively measured on one PC: Windows 11, Ryzen 7 9800X3D,
+        Radeon RX 7900 XTX, a 2560×1440 and two 1920×1080 monitors. Both got the same 1080p video
+        at 30 fps and the same 4K photo. Memory is the commit size Task Manager shows on its
+        Details tab, added up over every process each app starts.
+        * Wallpaper Engine is not measured: estimated from numbers published online and its own
+        documentation, default settings. <a href="https://github.com/fursonek/piko-wallpaper#wallpaper-engine-estimates">How</a>.</figcaption>
     </figure>
 
     <div class="table-scroll" tabindex="0" role="region" aria-label="Comparison table">
@@ -160,7 +162,7 @@
           <tr><th scope="row">Account</th><td class="us">None</td><td>Steam</td><td>None</td></tr>
           <tr><th scope="row">Source</th><td class="us">Open</td><td>Closed</td><td>Open</td></tr>
           <tr><th scope="row">Download</th><td class="us">5.5 MB</td><td>Through Steam</td><td>208 MB</td></tr>
-          <tr><th scope="row">A video on 3 monitors</th><td class="us">116 MB memory</td><td>Not measured yet</td><td>1,146 MB memory</td></tr>
+          <tr><th scope="row">A video on 3 monitors</th><td class="us">116 MB memory</td><td>~450 MB memory, estimated*</td><td>1,146 MB memory</td></tr>
           <tr><th scope="row">Engine</th><td class="us">Native, in Rust</td><td>Closed</td><td>.NET with mpv and WebView2</td></tr>
           <tr><th scope="row">Wallpapers can run programs</th><td class="us">Never</td><td>Yes</td><td>Yes</td></tr>
           <tr><th scope="row">Format</th><td class="us">Open, a folder with a TOML file</td><td>Its own</td><td>Its own</td></tr>
