@@ -30,6 +30,13 @@ pub enum RenderOutcome {
     Skipped,
 }
 
+/// Presents a new or resized swap chain gets before it may stand still. Some AMD drivers
+/// (seen with D3D12 and Vulkan alike) spin a CPU core at full load for as long as a swap chain
+/// that was presented fewer than about 45 times stops presenting; past that it idles.
+const SETTLE_PRESENTS: u32 = 64;
+/// Settling gives up after this many frames, should presenting keep failing.
+const SETTLE_ATTEMPTS: u32 = 4 * SETTLE_PRESENTS;
+
 enum Content {
     /// Solid black.
     Empty,
@@ -44,6 +51,10 @@ pub struct WallpaperSurface {
     config: wgpu::SurfaceConfiguration,
     content: Content,
     frame: u32,
+    /// Frames presented since the swap chain was last configured.
+    presents: u32,
+    /// Frames tried since the swap chain was created or resized.
+    attempts: u32,
 }
 
 impl WallpaperSurface {
@@ -78,7 +89,28 @@ impl WallpaperSurface {
         config.desired_maximum_frame_latency = 1;
         surface.configure(&gpu.device, &config);
 
-        Ok(Self { gpu, surface, config, content: Content::Empty, frame: 0 })
+        Ok(Self {
+            gpu,
+            surface,
+            config,
+            content: Content::Empty,
+            frame: 0,
+            presents: 0,
+            attempts: 0,
+        })
+    }
+
+    /// Applies `config`. The swap chain has to settle again.
+    fn configure(&mut self) {
+        self.surface.configure(&self.gpu.device, &self.config);
+        self.presents = 0;
+    }
+
+    /// `false` while the swap chain is new or was just resized and wants frames presented
+    /// even when the content stands still: keep calling [`render`](Self::render) until it
+    /// is settled.
+    pub fn is_settled(&self) -> bool {
+        self.presents >= SETTLE_PRESENTS || self.attempts >= SETTLE_ATTEMPTS
     }
 
     pub fn size(&self) -> (u32, u32) {
@@ -90,7 +122,8 @@ impl WallpaperSurface {
         if (width, height) != self.size() {
             self.config.width = width;
             self.config.height = height;
-            self.surface.configure(&self.gpu.device, &self.config);
+            self.configure();
+            self.attempts = 0;
         }
     }
 
@@ -146,10 +179,11 @@ impl WallpaperSurface {
     /// Draws and presents one frame. Blocks until the next vertical blank.
     pub fn render(&mut self, input: FrameInput) -> RenderOutcome {
         use wgpu::CurrentSurfaceTexture as Current;
+        self.attempts = self.attempts.saturating_add(1);
         let frame = match self.surface.get_current_texture() {
             Current::Success(frame) | Current::Suboptimal(frame) => frame,
             Current::Outdated | Current::Lost => {
-                self.surface.configure(&self.gpu.device, &self.config);
+                self.configure();
                 match self.surface.get_current_texture() {
                     Current::Success(frame) | Current::Suboptimal(frame) => frame,
                     _ => return RenderOutcome::Skipped,
@@ -199,6 +233,7 @@ impl WallpaperSurface {
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(frame);
         self.frame = self.frame.wrapping_add(1);
+        self.presents = self.presents.saturating_add(1);
         RenderOutcome::Presented
     }
 }

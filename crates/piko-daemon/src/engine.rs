@@ -580,17 +580,20 @@ impl Engine {
             };
 
             let animated = surface.is_animated() && playing;
-            if !animated && active.static_frames_left == 0 {
+            if !animated && active.static_frames_left == 0 && surface.is_settled() {
                 // Paused or static: keep the last presented frame, forget the frame clock.
                 active.last_frame = None;
                 continue;
             }
 
             if now >= active.next_due {
-                let delta =
-                    active.last_frame.map_or(0.0, |last| (now - last).as_secs_f32().min(0.25));
+                // Content standing still is drawn again at the same time.
+                let delta = active
+                    .last_frame
+                    .filter(|_| animated)
+                    .map_or(0.0, |last| (now - last).as_secs_f32().min(0.25));
                 active.time += delta;
-                active.last_frame = Some(now);
+                active.last_frame = animated.then_some(now);
 
                 let pointer =
                     animated.then(|| *cursor.get_or_insert_with(piko_platform::pointer)).flatten();
@@ -617,7 +620,7 @@ impl Engine {
                 let interval = Duration::from_secs_f64(1.0 / f64::from(fps.max(1)));
                 active.next_due = (active.next_due + interval).max(now);
             }
-            if animated || active.static_frames_left > 0 {
+            if animated || active.static_frames_left > 0 || !surface.is_settled() {
                 next = Some(next.map_or(active.next_due, |n| n.min(active.next_due)));
             }
         }
