@@ -7,6 +7,25 @@ format and the IPC protocol.
 
 ## [Unreleased]
 
+### Changed
+
+- Wallpapers take far less memory. A video shown on several monitors is decoded once, its
+  thread sleeps until the next frame is due instead of waking on every refresh, and its
+  buffers stay at the video's own size when it is scaled up. Pictures and the clock are
+  drawn in software and shown through DirectComposition, without opening a GPU device. On
+  a PC with three monitors, a video with a clock on each went from 490 to 197 MB of video
+  memory and from 415 to 122 MB of memory.
+- A wallpaper that stays paused for more than ten seconds is swapped for a still of its last
+  frame and closes its decoder or GPU device, so a paused desktop holds no video memory. It
+  carries on from the same frame when it resumes.
+
+### Fixed
+
+- A picture wallpaper kept one CPU core busy on AMD Radeon graphics. The driver spins on a
+  new swap chain until it has been presented a few dozen times, which a picture never was.
+- An engine started with `PIKO_SOCKET_NAME` set, as development and test instances are, no
+  longer changes the "Start with Windows" setting.
+
 ## [0.3.0] - 2026-12-07
 
 ### Added
