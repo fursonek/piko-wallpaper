@@ -5,6 +5,7 @@ use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::audio::AudioFrame;
 use crate::pointer::PointerHistory;
+use crate::preview::read_back;
 use crate::shader_content::{ShaderContent, ShaderParam, ShaderUniforms};
 use crate::{Gpu, RenderError};
 
@@ -182,43 +183,82 @@ impl WallpaperSurface {
 
         let view = frame.texture.create_view(&Default::default());
         let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
-        {
-            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("wallpaper"),
-                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                    view: &view,
-                    depth_slice: None,
-                    resolve_target: None,
-                    ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                        store: wgpu::StoreOp::Store,
-                    },
-                })],
-                ..Default::default()
-            });
-            let size = self.size();
-            match &self.content {
-                Content::Empty => {}
-                Content::Shader(shader) => {
-                    shader.draw(
-                        &self.gpu,
-                        &mut pass,
-                        &ShaderUniforms::new(
-                            size,
-                            input.time,
-                            input.delta,
-                            self.frame,
-                            &input.pointer,
-                            &input.audio,
-                        ),
-                    );
-                }
-            }
-        }
+        self.draw(&mut encoder, &view, input);
         self.gpu.queue.submit([encoder.finish()]);
         self.gpu.queue.present(frame);
         self.frame = self.frame.wrapping_add(1);
         self.presents = self.presents.saturating_add(1);
         RenderOutcome::Presented
+    }
+
+    /// The frame `input` describes, drawn off screen and read back: opaque BGRA, top row
+    /// first, one pixel for each pixel of the surface.
+    pub fn snapshot(&self, input: FrameInput) -> Result<Vec<u8>, RenderError> {
+        let swap_red_and_blue = match self.config.format {
+            wgpu::TextureFormat::Bgra8Unorm => false,
+            wgpu::TextureFormat::Rgba8Unorm => true,
+            other => return Err(RenderError::Surface(format!("cannot read back {other:?}"))),
+        };
+        let (width, height) = self.size();
+        let texture = self.gpu.device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("snapshot"),
+            size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: self.config.format,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        let view = texture.create_view(&Default::default());
+        let mut encoder = self.gpu.device.create_command_encoder(&Default::default());
+        self.draw(&mut encoder, &view, input);
+        let mut pixels = read_back(&self.gpu, encoder, &texture)?;
+        if swap_red_and_blue {
+            for pixel in pixels.as_chunks_mut::<4>().0 {
+                pixel.swap(0, 2);
+            }
+        }
+        Ok(pixels)
+    }
+
+    /// Records the content's frame into `view`.
+    fn draw(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        input: FrameInput,
+    ) {
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("wallpaper"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            ..Default::default()
+        });
+        let size = self.size();
+        match &self.content {
+            Content::Empty => {}
+            Content::Shader(shader) => {
+                shader.draw(
+                    &self.gpu,
+                    &mut pass,
+                    &ShaderUniforms::new(
+                        size,
+                        input.time,
+                        input.delta,
+                        self.frame,
+                        &input.pointer,
+                        &input.audio,
+                    ),
+                );
+            }
+        }
     }
 }

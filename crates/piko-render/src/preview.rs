@@ -31,16 +31,6 @@ pub fn render_shader_preview(
     });
     let view = texture.create_view(&Default::default());
 
-    // Rows in a copy buffer must be padded to the device's row alignment.
-    let row_bytes = width * 4;
-    let padded_row = row_bytes.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
-    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
-        label: Some("shader preview readback"),
-        size: u64::from(padded_row) * u64::from(height),
-        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
-        mapped_at_creation: false,
-    });
-
     let mut encoder = device.create_command_encoder(&Default::default());
     {
         let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
@@ -69,6 +59,31 @@ pub fn render_shader_preview(
             ),
         );
     }
+    let pixels = read_back(gpu, encoder, &texture)?;
+    RgbaImage::from_raw(width, height, pixels)
+        .ok_or_else(|| RenderError::Image("preview has an unexpected size".into()))
+}
+
+/// Finishes `encoder` with a copy of `texture` (four bytes per pixel) to memory and waits for
+/// it. Returns the pixels with rows tightly packed and alpha set to opaque: the alpha
+/// wallpapers write is not meaningful.
+pub(crate) fn read_back(
+    gpu: &Gpu,
+    mut encoder: wgpu::CommandEncoder,
+    texture: &wgpu::Texture,
+) -> Result<Vec<u8>, RenderError> {
+    let device = &gpu.device;
+    let size = texture.size();
+    let (width, height) = (size.width, size.height);
+    // Rows in a copy buffer must be padded to the device's row alignment.
+    let row_bytes = width * 4;
+    let padded_row = row_bytes.next_multiple_of(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT);
+    let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("readback"),
+        size: u64::from(padded_row) * u64::from(height),
+        usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+        mapped_at_creation: false,
+    });
     encoder.copy_texture_to_buffer(
         texture.as_image_copy(),
         wgpu::TexelCopyBufferInfo {
@@ -101,10 +116,8 @@ pub fn render_shader_preview(
     for row in mapped.chunks(padded_row as usize) {
         pixels.extend_from_slice(&row[..row_bytes as usize]);
     }
-    // The shader's alpha is not meaningful; thumbnails are opaque.
     for pixel in pixels.as_chunks_mut::<4>().0 {
         pixel[3] = 255;
     }
-    RgbaImage::from_raw(width, height, pixels)
-        .ok_or_else(|| RenderError::Image("preview has an unexpected size".into()))
+    Ok(pixels)
 }
