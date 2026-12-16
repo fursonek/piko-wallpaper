@@ -642,19 +642,16 @@ async function main() {
 }
 
 // ---------------------------------------------------------------------------------------
-// What the engine holds: the same numbers as the chart in the README
+// Piko and Lively on the same PC: the same numbers as the chart in the README
 // ---------------------------------------------------------------------------------------
 
-// Megabytes: video memory in 0.3.0 and now, then memory (commit size) in 0.3.0 and now.
+// Megabytes: video memory for Piko and Lively, then memory (commit size) for Piko and Lively.
 const FOOTPRINT = [
-  ['The clock on every monitor', 40, 0, 86, 8],
-  ['A picture on 3 monitors', 232, 0, 292, 7],
-  ['A video on 1 monitor', 171, 127, 118, 117],
-  ['The same video on 3 monitors', 457, 197, 334, 116],
-  ['Video and clock on 3 monitors', 490, 197, 415, 122],
-  ['3 different videos', 487, 443, 348, 349],
-  ['A shader on 3 monitors', 185, 185, 226, 226],
-  ['Video and clock, paused 10 s', 494, 0, 421, 15],
+  ['Running, nothing on screen', 0, 36, 3, 142],
+  ['A 4K photo on 3 monitors', 0, 664, 7, 1145],
+  ['A video on 1 monitor', 127, 262, 117, 499],
+  ['The same video on 3 monitors', 197, 637, 116, 1146],
+  ['That video, paused for 10 s', 0, 637, 10, 1128],
 ];
 
 function footprint() {
@@ -663,23 +660,22 @@ function footprint() {
   const body = table.tBodies[0];
   const rows = FOOTPRINT.map(([label]) => {
     const row = body.insertRow();
-    row.innerHTML = '<th scope="row"></th><td class="fp-track" aria-hidden="true"><i class="fp-line"></i><i class="fp-dot fp-before"></i><i class="fp-dot fp-now"></i></td><td class="fp-num"></td>';
+    row.innerHTML = '<th scope="row"></th><td class="fp-track" aria-hidden="true"><i class="fp-bar fp-piko"></i><i class="fp-bar fp-lively"></i></td><td class="fp-num"></td>';
     row.cells[0].textContent = label;
     return row;
   });
   const buttons = [...document.querySelectorAll('[data-measure]')];
+  const mb = (n) => `${n.toLocaleString('en-US')} MB`;
   const show = (measure) => {
     const at = measure === 'vram' ? 1 : 3;
-    const max = 500;
-    const pct = (mb) => `${(Math.min(mb, max) / max) * 100}%`;
+    const max = measure === 'vram' ? 700 : 1200;
+    const pct = (n) => `${(Math.min(n, max) / max) * 100}%`;
     FOOTPRINT.forEach((entry, i) => {
-      const [before, now] = [entry[at], entry[at + 1]];
-      const [line, dotBefore, dotNow] = rows[i].cells[1].children;
-      line.style.left = pct(Math.min(before, now));
-      line.style.width = pct(Math.abs(before - now));
-      dotBefore.style.left = pct(before);
-      dotNow.style.left = pct(now);
-      rows[i].cells[2].innerHTML = before === now ? `<b>${now} MB</b>` : `<s>${before}</s> → <b>${now} MB</b>`;
+      const [piko, lively] = [entry[at], entry[at + 1]];
+      const [barPiko, barLively] = rows[i].cells[1].children;
+      barPiko.style.width = pct(piko);
+      barLively.style.width = pct(lively);
+      rows[i].cells[2].innerHTML = `<b>${mb(piko)}</b> / ${mb(lively)}`;
     });
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.measure === measure));
   };
