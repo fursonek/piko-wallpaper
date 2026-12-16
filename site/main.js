@@ -645,13 +645,14 @@ async function main() {
 // Piko and Lively on the same PC: the same numbers as the chart in the README
 // ---------------------------------------------------------------------------------------
 
-// Megabytes: video memory for Piko and Lively, then memory (commit size) for Piko and Lively.
+// Megabytes for Piko, Lively and Wallpaper Engine: video memory, then memory (commit size).
+// Wallpaper Engine is estimated from published numbers, and null where there are none.
 const FOOTPRINT = [
-  ['Running, nothing on screen', 0, 36, 3, 142],
-  ['A 4K photo on 3 monitors', 0, 664, 7, 1145],
-  ['A video on 1 monitor', 127, 262, 117, 499],
-  ['The same video on 3 monitors', 197, 637, 116, 1146],
-  ['That video, paused for 10 s', 0, 637, 10, 1128],
+  ['Running, nothing on screen', [0, 36, null], [3, 142, null]],
+  ['A 4K photo on 3 monitors', [0, 664, null], [7, 1145, null]],
+  ['A video on 1 monitor', [127, 262, 150], [117, 499, 250]],
+  ['The same video on 3 monitors', [197, 637, 400], [116, 1146, 450]],
+  ['That video, paused for 10 s', [0, 637, 400], [10, 1128, 450]],
 ];
 
 function footprint() {
@@ -660,22 +661,25 @@ function footprint() {
   const body = table.tBodies[0];
   const rows = FOOTPRINT.map(([label]) => {
     const row = body.insertRow();
-    row.innerHTML = '<th scope="row"></th><td class="fp-track" aria-hidden="true"><i class="fp-bar fp-piko"></i><i class="fp-bar fp-lively"></i></td><td class="fp-num"></td>';
+    row.innerHTML = '<th scope="row"></th><td class="fp-track" aria-hidden="true"><i class="fp-bar fp-piko"></i><i class="fp-bar fp-lively"></i><i class="fp-bar fp-we"></i></td><td class="fp-num"></td>';
     row.cells[0].textContent = label;
     return row;
   });
   const buttons = [...document.querySelectorAll('[data-measure]')];
   const mb = (n) => `${n.toLocaleString('en-US')} MB`;
   const show = (measure) => {
-    const at = measure === 'vram' ? 1 : 3;
+    const at = measure === 'vram' ? 1 : 2;
     const max = measure === 'vram' ? 700 : 1200;
     const pct = (n) => `${(Math.min(n, max) / max) * 100}%`;
     FOOTPRINT.forEach((entry, i) => {
-      const [piko, lively] = [entry[at], entry[at + 1]];
-      const [barPiko, barLively] = rows[i].cells[1].children;
+      const [piko, lively, we] = entry[at];
+      const [barPiko, barLively, barWe] = rows[i].cells[1].children;
       barPiko.style.width = pct(piko);
       barLively.style.width = pct(lively);
-      rows[i].cells[2].innerHTML = `<b>${mb(piko)}</b> / ${mb(lively)}`;
+      barWe.hidden = we === null;
+      if (we !== null) barWe.style.width = pct(we);
+      const estimate = we === null ? 'no data' : `~${mb(we)}*`;
+      rows[i].cells[2].innerHTML = `<b>${mb(piko)}</b> / ${mb(lively)} / <span class="fp-est">${estimate}</span>`;
     });
     for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.measure === measure));
   };
