@@ -416,14 +416,17 @@ impl HasDisplayHandle for WallpaperWindow {
 /// handed to the compositor once and cost nothing afterwards: no GPU device, no swap chain
 /// and nothing to redraw.
 ///
+/// It is drawn above anything else on the window, such as a swap chain, so it can also hide
+/// what happens underneath until that is ready to be seen.
+///
 /// Must be created and dropped on the thread that created the window, before the window.
 pub struct Picture {
     /// Keeps the visual tree attached to the window.
-    _target: IDCompositionTarget,
+    target: IDCompositionTarget,
     _visual: IDCompositionVisual,
     _surface: IDCompositionSurface,
     /// Dropped last, after everything made from it.
-    _devices: Rc<CompositionDevices>,
+    devices: Rc<CompositionDevices>,
 }
 
 impl std::fmt::Debug for Picture {
@@ -478,7 +481,17 @@ impl Picture {
             visual.SetContent(&surface).map_err(error)?;
             target.SetRoot(&visual).map_err(error)?;
             composition.Commit().map_err(error)?;
-            Ok(Self { _target: target, _visual: visual, _surface: surface, _devices: devices })
+            Ok(Self { target, _visual: visual, _surface: surface, devices })
+        }
+    }
+}
+
+impl Drop for Picture {
+    fn drop(&mut self) {
+        // Take it off the window now, not at the device's next commit.
+        unsafe {
+            let _ = self.target.SetRoot(None);
+            let _ = self.devices.composition.Commit();
         }
     }
 }
