@@ -13,7 +13,7 @@ use piko_core::{
 };
 use piko_ipc::{MonitorStatus, PROTOCOL_VERSION, PlaybackState, Request, Response, Status};
 use piko_platform::{MonitorInfo, Picture, Pump, WallpaperWindow};
-use piko_render::{AudioFrame, FrameInput, Gpu, PointerHistory, WallpaperSurface};
+use piko_render::{AudioFrame, FrameInput, Gpu, PointerHistory, RenderOutcome, WallpaperSurface};
 use piko_rules::geometry::Rect;
 use piko_rules::probe::{MonitorArea, ProbeOptions, Prober};
 use piko_rules::{Action, RuleEngine};
@@ -30,6 +30,10 @@ const TICK: Duration = Duration::from_secs(1);
 const STATIC_FRAMES: u8 = 2;
 /// How often a web wallpaper is told what the sound output is doing.
 const WEB_AUDIO_INTERVAL: Duration = Duration::from_millis(33);
+/// How long a video or shader stays paused before it is put to rest: a still of its last
+/// frame takes its place and its decoder, swap chain and GPU memory are given back. Shorter
+/// pauses, such as switching between windows, keep it ready to go on at once.
+const REST_AFTER: Duration = Duration::from_secs(10);
 
 enum Content {
     /// Shader, drawn by us through wgpu.
@@ -40,6 +44,9 @@ enum Content {
     Video { player: VideoPlayer, playing: bool },
     /// A page in a webview, which draws itself; we tell it to pause and what it may hear.
     Web { view: WebWallpaper, playing: bool, audio_due: Instant },
+    /// A video or shader that was paused for a while and gave back what it held; the window
+    /// shows a still of its last frame. A video goes on from `position`.
+    Resting { position: Duration },
 }
 
 /// The values of a wallpaper's properties as a web page gets them: an object of name to
@@ -61,6 +68,8 @@ struct Active {
     fit: FitMode,
     /// Declared before the window so it is dropped first: it presents into the window.
     content: Content,
+    /// The last frame, shown over the content while it rests and until it has drawn again.
+    still: Option<Picture>,
     _window: Arc<WallpaperWindow>,
     /// Seconds of playback; stands still while paused.
     time: f32,
@@ -69,8 +78,12 @@ struct Active {
     /// The wallpaper asked for the `audio` permission and is handed the spectrum.
     hears: bool,
     last_frame: Option<Instant>,
+    /// What the last frame was drawn with, so a still of it can be taken.
+    last_input: FrameInput,
     next_due: Instant,
     static_frames_left: u8,
+    /// Since when the wallpaper has been paused.
+    paused_since: Option<Instant>,
 }
 
 struct Slot {
@@ -299,6 +312,102 @@ impl Engine {
             }
             slot.state = state;
             slot.fps_cap = decision.map_or(0, |d| d.fps);
+            if let Some(active) = &mut slot.active {
+                active.paused_since = match state {
+                    PlaybackState::Paused => active.paused_since.or(Some(now)),
+                    _ => None,
+                };
+            }
+        }
+        self.rest_and_wake(now);
+    }
+
+    /// Puts wallpapers that have been paused for a while to rest, and wakes the ones that
+    /// play again.
+    fn rest_and_wake(&mut self, now: Instant) {
+        let mut changed = false;
+        for index in 0..self.slots.len() {
+            let slot = &self.slots[index];
+            let Some(active) = &slot.active else { continue };
+            let paused = slot.state == PlaybackState::Paused;
+            match &active.content {
+                Content::Resting { .. } if !paused => {
+                    self.wake(index);
+                    changed = true;
+                }
+                Content::Video { .. } | Content::Render(_)
+                    if active.paused_since.is_some_and(|since| now - since >= REST_AFTER) =>
+                {
+                    changed |= self.rest(index, now);
+                }
+                _ => {}
+            }
+        }
+        if changed {
+            self.update_resources();
+        }
+    }
+
+    /// Replaces a paused video or shader with a still of its last frame. Returns `false` when
+    /// that cannot be done now; it is tried again after another while.
+    fn rest(&mut self, index: usize, now: Instant) -> bool {
+        let slot = &mut self.slots[index];
+        let Some(active) = &mut slot.active else { return false };
+        let taken = match &active.content {
+            Content::Video { player, .. } => player
+                .snapshot()
+                .map(|pixels| (pixels, player.stats().position))
+                .map_err(anyhow::Error::from),
+            Content::Render(surface) => surface
+                .snapshot(active.last_input)
+                .map(|pixels| (pixels, Duration::ZERO))
+                .map_err(anyhow::Error::from),
+            _ => return false,
+        };
+        let still = taken
+            .and_then(|(pixels, position)| Ok((Picture::new(&active._window, &pixels)?, position)));
+        match still {
+            Ok((still, position)) => {
+                // The still goes on top first, so the content can go without a gap.
+                active.still = Some(still);
+                active.content = Content::Resting { position };
+                tracing::info!("{}: `{}` rests", slot.monitor.id, active.wallpaper);
+                true
+            }
+            Err(err) => {
+                tracing::debug!("{}: cannot rest yet: {err:#}", slot.monitor.id);
+                active.paused_since = Some(now);
+                false
+            }
+        }
+    }
+
+    /// Starts a resting wallpaper again where it stopped. Its still stays on top until the
+    /// content has drawn a frame.
+    fn wake(&mut self, index: usize) {
+        let Some(active) = &self.slots[index].active else { return };
+        let Content::Resting { position } = active.content else { return };
+        let monitor = self.slots[index].monitor.id.clone();
+        let (wallpaper, fit, window) =
+            (active.wallpaper.clone(), active.fit, active._window.clone());
+        let content = self
+            .library
+            .get(&wallpaper)
+            .with_context(|| format!("`{wallpaper}` is not in the library"))
+            .and_then(|entry| self.start_content(&entry, &window, fit, position));
+        match content {
+            Ok(content) => {
+                let active = self.slots[index].active.as_mut().expect("checked above");
+                active.content = content;
+                active.last_frame = None;
+                active.next_due = Instant::now();
+                active.static_frames_left = STATIC_FRAMES;
+                tracing::info!("{monitor}: `{wallpaper}` wakes");
+            }
+            Err(err) => {
+                tracing::error!("{monitor}: cannot wake `{wallpaper}`: {err:#}");
+                self.slots[index].active = None;
+            }
         }
     }
 
@@ -435,8 +544,17 @@ impl Engine {
                 },
             }
         }
-        // With no shader or image left on any monitor, give the GPU device back: it is the
-        // largest thing the daemon holds, and video and idle need none of it.
+        self.update_resources();
+        self.update_states();
+        // New wallpaper windows are created on top of their siblings; the clock goes above.
+        self.update_clock();
+        self.clock.raise();
+    }
+
+    /// Gives back what no wallpaper on screen uses, and starts what one needs.
+    fn update_resources(&mut self) {
+        // With no shader left running on any monitor, give the GPU device back: it is the
+        // largest thing the daemon holds, and the rest need none of it.
         let rendering = self
             .slots
             .iter()
@@ -444,17 +562,17 @@ impl Engine {
         if !rendering {
             self.gpu = None;
         }
-        // The same for the audio capture: it runs only while someone listens.
-        let listening = self.slots.iter().any(|s| s.active.as_ref().is_some_and(|a| a.hears));
+        // The same for the audio capture: it runs only while someone awake listens.
+        let listening = self.slots.iter().any(|s| {
+            s.active
+                .as_ref()
+                .is_some_and(|a| a.hears && !matches!(a.content, Content::Resting { .. }))
+        });
         if !listening {
             self.audio = None;
         } else if self.audio.is_none() {
             self.audio = Some(AudioCapture::start());
         }
-        self.update_states();
-        // New wallpaper windows are created on top of their siblings; the clock goes above.
-        self.update_clock();
-        self.clock.raise();
     }
 
     fn gpu(&mut self) -> anyhow::Result<Arc<Gpu>> {
@@ -466,52 +584,12 @@ impl Engine {
 
     /// Loads a wallpaper onto one monitor. On failure the monitor keeps what it had.
     fn load(&mut self, index: usize, entry: &WallpaperEntry, fit: FitMode) -> anyhow::Result<()> {
-        let path = entry.entry_path();
-        let kind = entry.manifest.kind;
-        match kind {
-            WallpaperKind::Shader
-            | WallpaperKind::Image
-            | WallpaperKind::Video
-            | WallpaperKind::Web => {}
-            WallpaperKind::Scene => bail!("scene wallpapers are not supported yet"),
+        if entry.manifest.kind == WallpaperKind::Scene {
+            bail!("scene wallpapers are not supported yet");
         }
-
         let monitor = self.slots[index].monitor.clone();
         let window = Arc::new(WallpaperWindow::new(&monitor)?);
-        let content = if kind == WallpaperKind::Video {
-            let options = VideoOptions {
-                looping: true,
-                volume: self.config.playback.volume,
-                fit,
-                fps_limit: self.config.playback.fps_limit,
-                ..Default::default()
-            };
-            let player = VideoPlayer::open(window.raw_handle(), &path, options)?;
-            Content::Video { player, playing: true }
-        } else if kind == WallpaperKind::Web {
-            let options = WebOptions {
-                root: entry.dir.clone(),
-                entry: entry.manifest.entry.clone(),
-                width: monitor.width,
-                height: monitor.height,
-                network: entry.manifest.permissions.contains(&Permission::Network),
-                data_dir: paths::data_dir().join("webview"),
-                properties: web_properties(entry, self.config.properties.get(entry.id())),
-            };
-            let view = WebWallpaper::open(&*window, options)?;
-            Content::Web { view, playing: true, audio_due: Instant::now() }
-        } else if kind == WallpaperKind::Image {
-            let pixels = piko_render::fit_image(&path, fit, window.size())?;
-            Content::Picture { _picture: Picture::new(&window, &pixels)? }
-        } else {
-            let gpu = self.gpu()?;
-            let mut surface =
-                WallpaperSurface::new(gpu, window.clone(), monitor.width, monitor.height)?;
-            let stored = self.config.properties.get(entry.id());
-            let params = piko_render::shader_params(&entry.manifest, stored);
-            surface.set_shader_file(&path, &params)?;
-            Content::Render(surface)
-        };
+        let content = self.start_content(entry, &window, fit, Duration::ZERO)?;
 
         // Replacing `active` drops the previous window only now, so there is no gap.
         self.slots[index].active = Some(Active {
@@ -519,16 +597,72 @@ impl Engine {
             fit,
             _window: window,
             content,
+            still: None,
             time: 0.0,
             pointer: PointerHistory::default(),
-            hears: matches!(kind, WallpaperKind::Shader | WallpaperKind::Web)
+            hears: matches!(entry.manifest.kind, WallpaperKind::Shader | WallpaperKind::Web)
                 && entry.manifest.permissions.contains(&Permission::Audio),
             last_frame: None,
+            last_input: FrameInput::default(),
             next_due: Instant::now(),
             static_frames_left: STATIC_FRAMES,
+            paused_since: None,
         });
         tracing::info!("{}: showing `{}`", monitor.id, entry.id());
         Ok(())
+    }
+
+    /// Starts showing `entry` on `window`. A video starts at `start`, unless it already
+    /// plays on another monitor.
+    fn start_content(
+        &mut self,
+        entry: &WallpaperEntry,
+        window: &Arc<WallpaperWindow>,
+        fit: FitMode,
+        start: Duration,
+    ) -> anyhow::Result<Content> {
+        let path = entry.entry_path();
+        let (width, height) = window.size();
+        Ok(match entry.manifest.kind {
+            WallpaperKind::Scene => bail!("scene wallpapers are not supported yet"),
+            WallpaperKind::Video => {
+                let options = VideoOptions {
+                    looping: true,
+                    volume: self.config.playback.volume,
+                    fit,
+                    fps_limit: self.config.playback.fps_limit,
+                    start,
+                    ..Default::default()
+                };
+                let player = VideoPlayer::open(window.raw_handle(), &path, options)?;
+                Content::Video { player, playing: true }
+            }
+            WallpaperKind::Web => {
+                let options = WebOptions {
+                    root: entry.dir.clone(),
+                    entry: entry.manifest.entry.clone(),
+                    width,
+                    height,
+                    network: entry.manifest.permissions.contains(&Permission::Network),
+                    data_dir: paths::data_dir().join("webview"),
+                    properties: web_properties(entry, self.config.properties.get(entry.id())),
+                };
+                let view = WebWallpaper::open(&**window, options)?;
+                Content::Web { view, playing: true, audio_due: Instant::now() }
+            }
+            WallpaperKind::Image => {
+                let pixels = piko_render::fit_image(&path, fit, (width, height))?;
+                Content::Picture { _picture: Picture::new(window, &pixels)? }
+            }
+            WallpaperKind::Shader => {
+                let gpu = self.gpu()?;
+                let mut surface = WallpaperSurface::new(gpu, window.clone(), width, height)?;
+                let stored = self.config.properties.get(entry.id());
+                let params = piko_render::shader_params(&entry.manifest, stored);
+                surface.set_shader_file(&path, &params)?;
+                Content::Render(surface)
+            }
+        })
     }
 
     // ---- rendering -----------------------------------------------------------------------
@@ -551,8 +685,8 @@ impl Engine {
             let playing = matches!(slot.state, PlaybackState::Running | PlaybackState::Throttled);
             let surface = match &mut active.content {
                 Content::Render(surface) => surface,
-                // Stays on screen by itself.
-                Content::Picture { .. } => continue,
+                // Stay on screen by themselves.
+                Content::Picture { .. } | Content::Resting { .. } => continue,
                 Content::Video { player, playing: was_playing } => {
                     // The player paces itself; just keep it in step with the playback state.
                     if *was_playing != playing {
@@ -561,6 +695,15 @@ impl Engine {
                             tracing::warn!("{}: video player: {err}", slot.monitor.id);
                         }
                         *was_playing = playing;
+                    }
+                    // Woken from rest: the still goes once the video is on screen.
+                    if active.still.is_some() {
+                        if player.stats().frames_presented > 0 {
+                            active.still = None;
+                        } else {
+                            let soon = now + Duration::from_millis(10);
+                            next = Some(next.map_or(soon, |n| n.min(soon)));
+                        }
                     }
                     continue;
                 }
@@ -603,12 +746,16 @@ impl Engine {
                     pointer.map(|p| ((p.x - slot.monitor.x) as f32, (p.y - slot.monitor.y) as f32));
                 active.pointer.record(active.time, position, pointer.is_some_and(|p| p.pressed));
                 let started = Instant::now();
-                surface.render(FrameInput {
+                active.last_input = FrameInput {
                     time: active.time,
                     delta,
                     pointer: active.pointer,
                     audio: audio.filter(|_| active.hears).unwrap_or_default(),
-                });
+                };
+                if surface.render(active.last_input) == RenderOutcome::Presented {
+                    // Woken from rest: the shader is on screen again.
+                    active.still = None;
+                }
                 self.stats.frames += 1;
                 self.stats.render_time += started.elapsed();
                 active.static_frames_left = active.static_frames_left.saturating_sub(1);
@@ -801,15 +948,18 @@ impl Engine {
             }
             let updated = match &mut active.content {
                 Content::Render(surface) => surface.set_shader_params(&params),
-                Content::Picture { .. } | Content::Video { .. } | Content::Web { .. } => false,
+                Content::Picture { .. }
+                | Content::Resting { .. }
+                | Content::Video { .. }
+                | Content::Web { .. } => false,
             };
             if updated {
                 // Draw again even while paused, so the change shows.
                 active.static_frames_left = STATIC_FRAMES;
                 active.next_due = Instant::now();
             } else {
-                // The manifest on disk declares other properties than the running shader
-                // was built with; start it again.
+                // Resting, or the manifest on disk declares other properties than the
+                // running shader was built with; start it again.
                 let fit = active.fit;
                 if let Err(err) = self.load(index, entry, fit) {
                     tracing::warn!("cannot reload `{}`: {err:#}", entry.id());

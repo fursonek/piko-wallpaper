@@ -46,7 +46,8 @@ cost nothing once they are drawn.
 <img src="docs/images/icons/circle-pause.svg" width="24" height="24" alt=""><br>
 <b>Pauses when you can't see it</b><br>
 A fullscreen game, a maximized window, a locked PC, a laptop on battery, or any app you pick.
-A hidden wallpaper does no GPU work at all.
+A hidden wallpaper does no GPU work at all, and after a few seconds it gives its video memory
+back too.
 </td>
 <td width="33%" valign="top">
 <img src="docs/images/icons/monitor.svg" width="24" height="24" alt=""><br>
