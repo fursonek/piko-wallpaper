@@ -62,8 +62,8 @@ Useful while developing:
 |---|---|
 | `piko-core` | Manifest, configuration, wallpaper library. No platform code. |
 | `piko-ipc` | Protocol types, blocking client and server transport. |
-| `piko-platform` | Desktop integration: monitors, wallpaper windows behind the icons. |
-| `piko-render` | wgpu rendering of image and shader wallpapers. |
+| `piko-platform` | Desktop integration: monitors, wallpaper windows behind the icons, still pictures (images, the clock) handed to the compositor. |
+| `piko-render` | wgpu rendering of shader wallpapers; image wallpapers are laid out on the CPU. |
 | `piko-video` | Video playback through the OS decoder. |
 | `piko-clock` | The clock drawn over the wallpaper (Direct2D and DirectWrite). |
 | `piko-rules` | Pure playback-rule logic (run, throttle, pause). Fully unit-testable. |

@@ -24,14 +24,16 @@ use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
 use windows::Win32::Graphics::Direct3D11::{
-    D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice, ID3D11Device,
-    ID3D11DeviceContext, ID3D11Texture2D,
+    D3D11_BOX, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice,
+    ID3D11Device, ID3D11DeviceContext, ID3D11Texture2D,
 };
 use windows::Win32::Graphics::DirectComposition::{
-    DCompositionCreateDevice, IDCompositionDevice, IDCompositionTarget, IDCompositionVisual,
+    DCompositionCreateDevice, IDCompositionDevice, IDCompositionSurface, IDCompositionTarget,
+    IDCompositionVisual,
 };
 use windows::Win32::Graphics::Dxgi::Common::{
-    DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_SAMPLE_DESC,
+    DXGI_ALPHA_MODE_IGNORE, DXGI_ALPHA_MODE_PREMULTIPLIED, DXGI_FORMAT_B8G8R8A8_UNORM,
+    DXGI_SAMPLE_DESC,
 };
 use windows::Win32::Graphics::Dxgi::{
     DXGI_PRESENT, DXGI_SWAP_CHAIN_DESC1, DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
@@ -410,6 +412,77 @@ impl HasDisplayHandle for WallpaperWindow {
     }
 }
 
+/// A still picture covering a [`WallpaperWindow`], for image wallpapers. The pixels are
+/// handed to the compositor once and cost nothing afterwards: no GPU device, no swap chain
+/// and nothing to redraw.
+///
+/// Must be created and dropped on the thread that created the window, before the window.
+pub struct Picture {
+    /// Keeps the visual tree attached to the window.
+    _target: IDCompositionTarget,
+    _visual: IDCompositionVisual,
+    _surface: IDCompositionSurface,
+    /// Dropped last, after everything made from it.
+    _devices: Rc<CompositionDevices>,
+}
+
+impl std::fmt::Debug for Picture {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Picture").finish_non_exhaustive()
+    }
+}
+
+impl Picture {
+    /// Shows `pixels` (BGRA, opaque, top row first) on `window`; there must be exactly one
+    /// pixel for each pixel of the window.
+    pub fn new(window: &WallpaperWindow, pixels: &[u8]) -> Result<Self, PlatformError> {
+        let (width, height) = window.size();
+        if width == 0 || height == 0 || pixels.len() != width as usize * height as usize * 4 {
+            return Err(PlatformError::Os {
+                context: "Picture::new",
+                message: "pixel buffer does not match the window size".into(),
+            });
+        }
+        let devices = CompositionDevices::shared()
+            .map_err(|e| os_error("creating the composition device", e))?;
+        let error = |e| os_error("showing the picture", e);
+        unsafe {
+            let composition = &devices.composition;
+            let target = composition.CreateTargetForHwnd(window.hwnd(), true).map_err(error)?;
+            let visual = composition.CreateVisual().map_err(error)?;
+            // One buffer, unlike a swap chain, which needs two.
+            let surface = composition
+                .CreateSurface(width, height, DXGI_FORMAT_B8G8R8A8_UNORM, DXGI_ALPHA_MODE_IGNORE)
+                .map_err(error)?;
+            let mut offset = POINT::default();
+            let texture: ID3D11Texture2D = surface.BeginDraw(None, &mut offset).map_err(error)?;
+            // The surface may be a region of a larger texture.
+            let (left, top) = (offset.x as u32, offset.y as u32);
+            let region = D3D11_BOX {
+                left,
+                top,
+                front: 0,
+                right: left + width,
+                bottom: top + height,
+                back: 1,
+            };
+            devices.context.UpdateSubresource(
+                &texture,
+                0,
+                Some(&region),
+                pixels.as_ptr().cast(),
+                width * 4,
+                0,
+            );
+            surface.EndDraw().map_err(error)?;
+            visual.SetContent(&surface).map_err(error)?;
+            target.SetRoot(&visual).map_err(error)?;
+            composition.Commit().map_err(error)?;
+            Ok(Self { _target: target, _visual: visual, _surface: surface, _devices: devices })
+        }
+    }
+}
+
 const OVERLAY_CLASS_NAME: PCWSTR = w!("PikoOverlayWindow");
 
 fn register_overlay_class() -> Result<(), PlatformError> {
@@ -430,19 +503,19 @@ fn register_overlay_class() -> Result<(), PlatformError> {
     result
 }
 
-/// The devices every overlay window of a thread shares.
-struct OverlayDevices {
+/// The devices every overlay window and picture of a thread shares.
+struct CompositionDevices {
     device: ID3D11Device,
     context: ID3D11DeviceContext,
     composition: IDCompositionDevice,
 }
 
-impl OverlayDevices {
+impl CompositionDevices {
     /// The devices of the calling thread, created on first use and released with the last
-    /// overlay window.
+    /// overlay window or picture.
     fn shared() -> windows::core::Result<Rc<Self>> {
         thread_local! {
-            static SHARED: RefCell<Weak<OverlayDevices>> = const { RefCell::new(Weak::new()) };
+            static SHARED: RefCell<Weak<CompositionDevices>> = const { RefCell::new(Weak::new()) };
         }
         SHARED.with(|shared| {
             if let Some(devices) = shared.borrow().upgrade() {
@@ -451,9 +524,9 @@ impl OverlayDevices {
             let devices = Rc::new(unsafe {
                 let mut device = None;
                 let mut context = None;
-                // The software rasterizer: overlays are updated rarely and drawn by the
-                // compositor, and a hardware device would load the GPU driver with its threads
-                // and memory just to hold a few bitmaps.
+                // The software rasterizer: overlays and pictures are updated rarely and drawn
+                // by the compositor, and a hardware device would load the GPU driver with its
+                // threads and memory just to hold a few bitmaps.
                 D3D11CreateDevice(
                     None,
                     D3D_DRIVER_TYPE_WARP,
@@ -479,7 +552,7 @@ impl OverlayDevices {
 /// The graphics objects behind an [`OverlayWindow`]: a composition visual bound to the
 /// window, fed by a swap chain with an alpha channel.
 struct OverlayGraphics {
-    devices: Rc<OverlayDevices>,
+    devices: Rc<CompositionDevices>,
     /// Keeps the visual tree attached to the window.
     _target: IDCompositionTarget,
     visual: IDCompositionVisual,
@@ -488,7 +561,7 @@ struct OverlayGraphics {
 
 impl OverlayGraphics {
     fn new(hwnd: HWND) -> windows::core::Result<Self> {
-        let devices = OverlayDevices::shared()?;
+        let devices = CompositionDevices::shared()?;
         unsafe {
             let target = devices.composition.CreateTargetForHwnd(hwnd, true)?;
             let visual = devices.composition.CreateVisual()?;

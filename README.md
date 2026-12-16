@@ -347,9 +347,9 @@ in `apps/desktop/src-tauri/target/release/bundle/nsis/`. More on the development
 ## How it fits together
 
 ```
-piko (CLI)  ─┐                                            ┌─ shaders, images: wgpu (Direct3D 12)
+piko (CLI)  ─┐                                            ┌─ shaders: wgpu (Direct3D 12)
              ├── JSON over a named pipe ──► piko-daemon ──┼─ video: Media Foundation
-desktop app ─┘                                            └─ clock: Direct2D + DirectWrite
+desktop app ─┘                                            └─ images, clock: DirectComposition
 ```
 
 The engine is the only thing that runs all the time. It owns one window per monitor behind the
@@ -361,8 +361,8 @@ drawn once and then sits idle, and video skips the 3D pipeline entirely.
 |---|---|
 | `crates/piko-core` | Wallpaper manifest, configuration and library |
 | `crates/piko-ipc` | IPC protocol, client and server |
-| `crates/piko-platform` | Desktop integration: monitors, windows behind the icons |
-| `crates/piko-render` | wgpu renderer for shader and image wallpapers |
+| `crates/piko-platform` | Desktop integration: monitors, windows behind the icons, still pictures |
+| `crates/piko-render` | wgpu renderer for shader wallpapers; layout of image wallpapers |
 | `crates/piko-video` | Hardware-accelerated video playback |
 | `crates/piko-clock` | The clock drawn over the wallpaper |
 | `crates/piko-web` | Web wallpapers: a sandboxed webview in the wallpaper window |

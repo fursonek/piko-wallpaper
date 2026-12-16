@@ -1,11 +1,9 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use piko_core::FitMode;
 use raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 
 use crate::audio::AudioFrame;
-use crate::image_content::ImageContent;
 use crate::pointer::PointerHistory;
 use crate::shader_content::{ShaderContent, ShaderParam, ShaderUniforms};
 use crate::{Gpu, RenderError};
@@ -41,7 +39,6 @@ enum Content {
     /// Solid black.
     Empty,
     Shader(ShaderContent),
-    Image(ImageContent),
 }
 
 /// A swap chain on one wallpaper window plus the content drawn into it.
@@ -165,17 +162,6 @@ impl WallpaperSurface {
         }
     }
 
-    pub fn set_image(&mut self, path: &Path, fit: FitMode) -> Result<(), RenderError> {
-        self.content = Content::Image(ImageContent::new(
-            &self.gpu,
-            path,
-            fit,
-            self.config.format,
-            self.size(),
-        )?);
-        Ok(())
-    }
-
     /// Draws and presents one frame. Blocks until the next vertical blank.
     pub fn render(&mut self, input: FrameInput) -> RenderOutcome {
         use wgpu::CurrentSurfaceTexture as Current;
@@ -227,7 +213,6 @@ impl WallpaperSurface {
                         ),
                     );
                 }
-                Content::Image(image) => image.draw(&self.gpu, &mut pass, size),
             }
         }
         self.gpu.queue.submit([encoder.finish()]);

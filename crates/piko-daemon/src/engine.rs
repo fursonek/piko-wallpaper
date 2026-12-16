@@ -12,7 +12,7 @@ use piko_core::{
     Config, FitMode, Library, Permission, RotationMode, WallpaperEntry, WallpaperKind, paths,
 };
 use piko_ipc::{MonitorStatus, PROTOCOL_VERSION, PlaybackState, Request, Response, Status};
-use piko_platform::{MonitorInfo, Pump, WallpaperWindow};
+use piko_platform::{MonitorInfo, Picture, Pump, WallpaperWindow};
 use piko_render::{AudioFrame, FrameInput, Gpu, PointerHistory, WallpaperSurface};
 use piko_rules::geometry::Rect;
 use piko_rules::probe::{MonitorArea, ProbeOptions, Prober};
@@ -32,8 +32,10 @@ const STATIC_FRAMES: u8 = 2;
 const WEB_AUDIO_INTERVAL: Duration = Duration::from_millis(33);
 
 enum Content {
-    /// Shader or image, drawn by us through wgpu.
+    /// Shader, drawn by us through wgpu.
     Render(WallpaperSurface),
+    /// Image, laid out once and left to the compositor; only kept alive.
+    Picture { _picture: Picture },
     /// Video, decoded and presented by its own thread; we only tell it to play or pause.
     Video { player: VideoPlayer, playing: bool },
     /// A page in a webview, which draws itself; we tell it to pause and what it may hear.
@@ -498,18 +500,16 @@ impl Engine {
             };
             let view = WebWallpaper::open(&*window, options)?;
             Content::Web { view, playing: true, audio_due: Instant::now() }
+        } else if kind == WallpaperKind::Image {
+            let pixels = piko_render::fit_image(&path, fit, window.size())?;
+            Content::Picture { _picture: Picture::new(&window, &pixels)? }
         } else {
             let gpu = self.gpu()?;
             let mut surface =
                 WallpaperSurface::new(gpu, window.clone(), monitor.width, monitor.height)?;
-            match kind {
-                WallpaperKind::Shader => {
-                    let stored = self.config.properties.get(entry.id());
-                    let params = piko_render::shader_params(&entry.manifest, stored);
-                    surface.set_shader_file(&path, &params)?;
-                }
-                _ => surface.set_image(&path, fit)?,
-            }
+            let stored = self.config.properties.get(entry.id());
+            let params = piko_render::shader_params(&entry.manifest, stored);
+            surface.set_shader_file(&path, &params)?;
             Content::Render(surface)
         };
 
@@ -551,6 +551,8 @@ impl Engine {
             let playing = matches!(slot.state, PlaybackState::Running | PlaybackState::Throttled);
             let surface = match &mut active.content {
                 Content::Render(surface) => surface,
+                // Stays on screen by itself.
+                Content::Picture { .. } => continue,
                 Content::Video { player, playing: was_playing } => {
                     // The player paces itself; just keep it in step with the playback state.
                     if *was_playing != playing {
@@ -799,7 +801,7 @@ impl Engine {
             }
             let updated = match &mut active.content {
                 Content::Render(surface) => surface.set_shader_params(&params),
-                Content::Video { .. } | Content::Web { .. } => false,
+                Content::Picture { .. } | Content::Video { .. } | Content::Web { .. } => false,
             };
             if updated {
                 // Draw again even while paused, so the change shows.

@@ -1,6 +1,6 @@
 [package]
 name = "piko-render"
-description = "wgpu renderer for Piko Wallpaper: shader and image wallpapers"
+description = "wgpu renderer for Piko Wallpaper's shader wallpapers, and the layout of image wallpapers"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

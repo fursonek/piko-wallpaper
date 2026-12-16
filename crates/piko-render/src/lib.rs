@@ -1,11 +1,12 @@
-//! GPU renderer for shader and image wallpapers.
+//! GPU renderer for shader wallpapers, and the layout of image wallpapers.
 //!
 //! One [`Gpu`] is shared by every monitor; each monitor gets a [`WallpaperSurface`] bound to
-//! its window. Video wallpapers do not go through this crate (see `piko-video`).
+//! its window. Images are laid out on the CPU by [`fit_image`] and need no GPU of ours. Video
+//! wallpapers do not go through this crate (see `piko-video`).
 
 mod audio;
 mod gpu;
-mod image_content;
+mod picture;
 mod pointer;
 mod preview;
 mod shader_content;
@@ -13,6 +14,7 @@ mod surface;
 
 pub use audio::AudioFrame;
 pub use gpu::Gpu;
+pub use picture::fit_image;
 pub use pointer::PointerHistory;
 pub use preview::render_shader_preview;
 pub use shader_content::{SHADER_PRELUDE, ShaderParam, ShaderValue, shader_params};
