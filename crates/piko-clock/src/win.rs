@@ -11,7 +11,8 @@ use windows::Win32::Graphics::Direct2D::Common::{
 };
 use windows::Win32::Graphics::Direct2D::{
     D2D1_DRAW_TEXT_OPTIONS_NONE, D2D1_FACTORY_TYPE_SINGLE_THREADED, D2D1_RENDER_TARGET_PROPERTIES,
-    D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE, D2D1CreateFactory, ID2D1Factory,
+    D2D1_RENDER_TARGET_TYPE_SOFTWARE, D2D1_ROUNDED_RECT, D2D1_TEXT_ANTIALIAS_MODE_GRAYSCALE,
+    D2D1CreateFactory, ID2D1Factory,
 };
 use windows::Win32::Graphics::DirectWrite::{
     DWRITE_FACTORY_TYPE_SHARED, DWRITE_FONT_FEATURE, DWRITE_FONT_FEATURE_TAG_LINING_FIGURES,
@@ -417,9 +418,13 @@ impl Renderer {
             let result = bitmap.and_then(|bitmap| {
                 let previous = SelectObject(dc, bitmap.into());
                 let drawn = (|| -> Result<Vec<u8>, ClockError> {
+                    // In software: a hardware target would open a GPU device of its own, which
+                    // costs tens of megabytes and a pool of driver threads for a bitmap drawn
+                    // once a minute.
                     let target = self
                         .d2d
                         .CreateDCRenderTarget(&D2D1_RENDER_TARGET_PROPERTIES {
+                            r#type: D2D1_RENDER_TARGET_TYPE_SOFTWARE,
                             pixelFormat: D2D1_PIXEL_FORMAT {
                                 format: DXGI_FORMAT_B8G8R8A8_UNORM,
                                 alphaMode: D2D1_ALPHA_MODE_PREMULTIPLIED,
