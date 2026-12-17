@@ -256,12 +256,12 @@ that. Web wallpapers bring a whole browser engine with them (WebView2), which is
 is bundled: three of them take about 600 MB across the browser's processes.
 
 <details>
-<summary>Piko 0.3.0 and now</summary>
+<summary>Piko 0.3.0 and 0.4.0</summary>
 
 <br>
 
 The same PC, the engine alone, 60 fps limit, release builds. The first number is 0.3.0, the
-bold one is the code on `main`, which goes out with the next release.
+bold one is 0.4.0.
 
 | What's on screen | CPU | Memory | Video memory |
 |---|---|---|---|
