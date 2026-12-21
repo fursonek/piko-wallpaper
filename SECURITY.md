@@ -37,8 +37,8 @@ treated as untrusted input. The goals are:
 - **Explicit permissions.** Capabilities such as audio data, network and system information are
   declared in the manifest and never granted implicitly.
 - **Signed updates.** The app installs an update only when its signature matches the public
-  key built into the app. The installer itself is not code-signed yet; every release comes with its
-  SHA-256 checksum.
+  key built into the app. The installer itself is not code-signed yet; every release comes
+  with its SHA-256 checksum.
 - **Integrity of downloads** (planned): every package in the online gallery index will carry a
   SHA-256 checksum that is verified on download.
 - **Local control only.** The daemon is controlled through a local named pipe / Unix domain

@@ -737,6 +737,7 @@ impl Drop for OverlayWindow {
 /// not known.
 pub fn ui_language() -> String {
     let mut name = [0u16; 85];
+    // SAFETY: plain calls; the function is given the buffer together with its length.
     let len = unsafe { LCIDToLocaleName(GetUserDefaultUILanguage().into(), Some(&mut name), 0) };
     // The length counts the terminating zero.
     String::from_utf16_lossy(&name[..(len.max(1) - 1) as usize])
