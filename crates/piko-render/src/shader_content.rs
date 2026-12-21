@@ -215,6 +215,8 @@ impl ShaderContent {
         let postlude = SHADER_POSTLUDE.replace("/*piko_props*/", &touch);
         let full_source = format!("{prelude}{source}\n{postlude}");
 
+        // What wgpu makes of the shader, and what the driver's compiler makes of the result.
+        let compiler = device.push_error_scope(wgpu::ErrorFilter::Internal);
         let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
         let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("wallpaper shader"),
@@ -241,7 +243,8 @@ impl ShaderContent {
             multiview_mask: None,
             cache: None,
         });
-        if let Some(error) = pollster::block_on(scope.pop()) {
+        let invalid = pollster::block_on(scope.pop());
+        if let Some(error) = invalid.or(pollster::block_on(compiler.pop())) {
             return Err(RenderError::Shader(error.to_string()));
         }
 
@@ -272,6 +275,9 @@ impl ShaderContent {
             layout: &pipeline.get_bind_group_layout(0),
             entries: &entries,
         });
+        if gpu.is_lost() {
+            return Err(RenderError::DeviceLost);
+        }
         Ok(Self { pipeline, bind_group, uniforms, params: params_buffer, signature })
     }
 

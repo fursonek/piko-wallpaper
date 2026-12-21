@@ -86,6 +86,9 @@ impl WallpaperSurface {
         config.present_mode = wgpu::PresentMode::AutoNoVsync;
         config.desired_maximum_frame_latency = 1;
         surface.configure(&gpu.device, &config);
+        if gpu.is_lost() {
+            return Err(RenderError::DeviceLost);
+        }
 
         Ok(Self {
             gpu,
@@ -102,6 +105,12 @@ impl WallpaperSurface {
     fn configure(&mut self) {
         self.surface.configure(&self.gpu.device, &self.config);
         self.presents = 0;
+    }
+
+    /// `true` when the GPU device behind this surface is gone: it stays as it is, and a new one
+    /// has to be made.
+    pub fn is_lost(&self) -> bool {
+        self.gpu.is_lost()
     }
 
     /// `false` while the swap chain is new or was just resized and wants frames presented
@@ -166,17 +175,22 @@ impl WallpaperSurface {
     /// Draws and presents one frame. Blocks until the next vertical blank.
     pub fn render(&mut self, input: FrameInput) -> RenderOutcome {
         use wgpu::CurrentSurfaceTexture as Current;
+        if self.gpu.is_lost() {
+            return RenderOutcome::Skipped;
+        }
         self.attempts = self.attempts.saturating_add(1);
-        let frame = match self.surface.get_current_texture() {
+        let mut current = self.surface.get_current_texture();
+        if matches!(current, Current::Outdated | Current::Lost) {
+            self.configure();
+            current = self.surface.get_current_texture();
+        }
+        let frame = match current {
             Current::Success(frame) | Current::Suboptimal(frame) => frame,
-            Current::Outdated | Current::Lost => {
-                self.configure();
-                match self.surface.get_current_texture() {
-                    Current::Success(frame) | Current::Suboptimal(frame) => frame,
-                    _ => return RenderOutcome::Skipped,
-                }
-            }
-            Current::Timeout | Current::Occluded | Current::Validation => {
+            Current::Timeout | Current::Occluded => return RenderOutcome::Skipped,
+            Current::Outdated | Current::Lost | Current::Validation => {
+                // This is also how a lost device looks from here, and it is only reported to
+                // those who poll it.
+                let _ = self.gpu.device.poll(wgpu::PollType::Poll);
                 return RenderOutcome::Skipped;
             }
         };

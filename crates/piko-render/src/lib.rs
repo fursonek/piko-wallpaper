@@ -26,6 +26,8 @@ pub enum RenderError {
     NoAdapter,
     #[error("cannot create GPU device: {0}")]
     Device(String),
+    #[error("the GPU device was lost")]
+    DeviceLost,
     #[error("cannot create surface: {0}")]
     Surface(String),
     #[error("shader error:\n{0}")]
