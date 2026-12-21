@@ -45,6 +45,8 @@ format and the IPC protocol.
   but shaders and videos went on being drawn.
 - Shaders keep moving smoothly when they have been on screen for days. Their clock lost
   precision until, after a day and a half on a 240 Hz monitor, they stood still.
+- A web wallpaper can cancel an animation frame it requested while paused;
+  `cancelAnimationFrame` had no effect on those.
 
 ## [0.4.0] - 2026-12-17
 

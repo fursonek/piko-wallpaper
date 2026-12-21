@@ -42,12 +42,29 @@ const BRIDGE: &str = r#"(() => {
     } catch (e) { console.error(e); }
   };
 
+  // Frames get numbers of our own, so one that is held back can be cancelled too.
   const nativeFrame = window.requestAnimationFrame.bind(window);
-  let held = [];
+  const nativeCancel = window.cancelAnimationFrame.bind(window);
+  const frames = new Map();
+  let lastFrame = 0;
+  const request = (id, fn) => {
+    const native = nativeFrame((time) => { frames.delete(id); fn(time); });
+    frames.set(id, { fn, native });
+  };
   window.requestAnimationFrame = (fn) => {
-    if (!state.paused) return nativeFrame(fn);
-    held.push(fn);
-    return 0;
+    const id = ++lastFrame;
+    if (state.paused) frames.set(id, { fn, native: null });
+    else request(id, fn);
+    return id;
+  };
+  window.cancelAnimationFrame = (id) => {
+    const frame = frames.get(id);
+    if (!frame) return;
+    if (frame.native !== null) nativeCancel(frame.native);
+    frames.delete(id);
+  };
+  const releaseHeld = () => {
+    for (const [id, frame] of [...frames]) if (frame.native === null) request(id, frame.fn);
   };
   let playing = [];
   const applyPause = () => {
@@ -59,9 +76,7 @@ const BRIDGE: &str = r#"(() => {
     } else {
       for (const media of playing) media.play().catch(() => {});
       playing = [];
-      const waiting = held;
-      held = [];
-      for (const fn of waiting) nativeFrame(fn);
+      releaseHeld();
     }
   };
   const style = document.createElement('style');
@@ -95,9 +110,7 @@ const BRIDGE: &str = r#"(() => {
         each(listeners.properties, next);
         tellLegacy();
         // Paused pages draw one more frame, so the change shows.
-        const waiting = held;
-        held = [];
-        for (const fn of waiting) nativeFrame(fn);
+        releaseHeld();
       },
       paused(next) {
         if (state.paused === next) return;
