@@ -43,6 +43,8 @@ format and the IPC protocol.
   with.
 - Wallpapers pause while the displays are switched off to save power. Nothing was visible,
   but shaders and videos went on being drawn.
+- Shaders keep moving smoothly when they have been on screen for days. Their clock lost
+  precision until, after a day and a half on a 240 Hz monitor, they stood still.
 
 ## [0.4.0] - 2026-12-17
 

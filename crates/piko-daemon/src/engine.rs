@@ -16,7 +16,7 @@ use piko_platform::{MonitorInfo, Picture, PlatformError, Pump, WallpaperWindow};
 use piko_render::{AudioFrame, FrameInput, Gpu, PointerHistory, RenderOutcome, WallpaperSurface};
 use piko_rules::geometry::Rect;
 use piko_rules::probe::{MonitorArea, ProbeOptions, Prober};
-use piko_rules::{Action, RuleEngine};
+use piko_rules::{Action, Reason, RuleEngine};
 use piko_video::{VideoError, VideoOptions, VideoPlayer};
 use piko_web::{WebOptions, WebWallpaper};
 
@@ -46,6 +46,11 @@ const RETRY_AFTER: [Duration; 4] = [
 ];
 /// A wallpaper that ran this long works: what went wrong before no longer counts against it.
 const STEADY_AFTER: Duration = Duration::from_secs(60);
+/// Seconds of playback after which a shader starts over from zero. It gets the time as a 32-bit
+/// float, whose steps grow to 8 ms within a day and get in the way of smooth motion after that.
+const RESTART_AFTER: f64 = 24.0 * 3600.0;
+/// The same when it is put to rest where nobody sees it, so most never get to the former.
+const RESTART_HIDDEN_AFTER: f64 = 3600.0;
 
 enum Content {
     /// Shader, drawn by us through wgpu.
@@ -85,8 +90,9 @@ struct Active {
     _window: Arc<WallpaperWindow>,
     /// When it was put on screen.
     since: Instant,
-    /// Seconds of playback; stands still while paused.
-    time: f32,
+    /// Seconds of playback; stands still while paused. Not `f32`: adding a frame at a time to
+    /// one comes to a halt after a day and a half at 240 Hz.
+    time: f64,
     /// Clicks and cursor movement, for shaders that react to them.
     pointer: PointerHistory,
     /// The wallpaper asked for the `audio` permission and is handed the spectrum.
@@ -106,8 +112,20 @@ struct Slot {
     state: PlaybackState,
     /// Frame cap decided by the playback rules; `0` means the monitor's refresh rate.
     fps_cap: u32,
+    /// Nobody can see the wallpaper: it is covered, or the displays are locked or off.
+    hidden: bool,
     /// What went wrong with the wallpaper this monitor was last given.
     failure: Option<Failure>,
+}
+
+impl Active {
+    /// Puts the clock of a shader back to zero.
+    fn restart(&mut self) {
+        self.time = 0.0;
+        // Clicks and cursor positions are stamped with the old clock.
+        self.pointer = PointerHistory::default();
+        self.last_input = FrameInput::default();
+    }
 }
 
 /// A wallpaper that stopped or could not be shown.
@@ -123,7 +141,14 @@ struct Failure {
 
 impl Slot {
     fn new(monitor: MonitorInfo) -> Self {
-        Self { monitor, active: None, state: PlaybackState::Idle, fps_cap: 0, failure: None }
+        Self {
+            monitor,
+            active: None,
+            state: PlaybackState::Idle,
+            fps_cap: 0,
+            hidden: false,
+            failure: None,
+        }
     }
 
     /// Notes that `wallpaper` stopped or could not be shown, and plans the next try unless
@@ -429,6 +454,12 @@ impl Engine {
             }
             slot.state = state;
             slot.fps_cap = decision.map_or(0, |d| d.fps);
+            slot.hidden = decision.is_some_and(|d| {
+                matches!(
+                    d.reason,
+                    Reason::Locked | Reason::DisplayOff | Reason::Fullscreen | Reason::Covered
+                )
+            });
             if let Some(active) = &mut slot.active {
                 active.paused_since = match state {
                     PlaybackState::Paused => active.paused_since.or(Some(now)),
@@ -470,6 +501,9 @@ impl Engine {
     fn rest(&mut self, index: usize, now: Instant) -> bool {
         let slot = &mut self.slots[index];
         let Some(active) = &mut slot.active else { return false };
+        if slot.hidden && active.time >= RESTART_HIDDEN_AFTER {
+            active.restart();
+        }
         let taken = match &active.content {
             Content::Video { player, .. } => player
                 .snapshot()
@@ -818,6 +852,9 @@ impl Engine {
         for slot in &mut self.slots {
             let Some(active) = &mut slot.active else { continue };
             let playing = matches!(slot.state, PlaybackState::Running | PlaybackState::Throttled);
+            if active.time >= RESTART_AFTER {
+                active.restart();
+            }
             let surface = match &mut active.content {
                 Content::Render(surface) => surface,
                 // Stay on screen by themselves.
@@ -876,17 +913,18 @@ impl Engine {
                     .last_frame
                     .filter(|_| animated)
                     .map_or(0.0, |last| (now - last).as_secs_f32().min(0.25));
-                active.time += delta;
+                active.time += f64::from(delta);
+                let time = active.time as f32;
                 active.last_frame = animated.then_some(now);
 
                 let pointer =
                     animated.then(|| *cursor.get_or_insert_with(piko_platform::pointer)).flatten();
                 let position =
                     pointer.map(|p| ((p.x - slot.monitor.x) as f32, (p.y - slot.monitor.y) as f32));
-                active.pointer.record(active.time, position, pointer.is_some_and(|p| p.pressed));
+                active.pointer.record(time, position, pointer.is_some_and(|p| p.pressed));
                 let started = Instant::now();
                 active.last_input = FrameInput {
-                    time: active.time,
+                    time,
                     delta,
                     pointer: active.pointer,
                     audio: audio.filter(|_| active.hears).unwrap_or_default(),

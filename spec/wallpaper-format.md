@@ -294,7 +294,10 @@ the top-left corner of the monitor, sampled at the pixel centre (the top-left pi
 range are clamped. The alpha component is ignored; wallpapers are always opaque.
 
 `piko.time` is measured in seconds from the moment the wallpaper started and does not advance
-while playback is paused, so animations resume where they stopped.
+while playback is paused, so animations resume where they stopped. A 32-bit float gets too
+coarse for smooth motion after some hours, so an engine MAY start the clock again from `0` when
+a wallpaper has played for long. The reference engine does so after 24 hours, or after one hour
+when the wallpaper is put to rest while it is hidden.
 
 #### Pointer
 
