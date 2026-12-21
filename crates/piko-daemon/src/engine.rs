@@ -5,19 +5,19 @@ use std::sync::Arc;
 use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, bail};
+use anyhow::{Context, anyhow, bail};
 use piko_audio::AudioCapture;
 use piko_core::config::ALL_MONITORS;
 use piko_core::{
     Config, FitMode, Library, Permission, RotationMode, WallpaperEntry, WallpaperKind, paths,
 };
 use piko_ipc::{MonitorStatus, PROTOCOL_VERSION, PlaybackState, Request, Response, Status};
-use piko_platform::{MonitorInfo, Picture, Pump, WallpaperWindow};
+use piko_platform::{MonitorInfo, Picture, PlatformError, Pump, WallpaperWindow};
 use piko_render::{AudioFrame, FrameInput, Gpu, PointerHistory, RenderOutcome, WallpaperSurface};
 use piko_rules::geometry::Rect;
 use piko_rules::probe::{MonitorArea, ProbeOptions, Prober};
 use piko_rules::{Action, RuleEngine};
-use piko_video::{VideoOptions, VideoPlayer};
+use piko_video::{VideoError, VideoOptions, VideoPlayer};
 use piko_web::{WebOptions, WebWallpaper};
 
 use crate::Command;
@@ -34,6 +34,18 @@ const WEB_AUDIO_INTERVAL: Duration = Duration::from_millis(33);
 /// frame takes its place and its decoder, swap chain and GPU memory are given back. Shorter
 /// pauses, such as switching between windows, keep it ready to go on at once.
 const REST_AFTER: Duration = Duration::from_secs(10);
+/// How long to wait before a wallpaper that stopped or could not be shown is tried again. After
+/// the last of these it stays off until the user does something. They are spread out because a
+/// shader that hangs the GPU does so on every try, and Windows gives up on a driver that hangs
+/// five times in a minute.
+const RETRY_AFTER: [Duration; 4] = [
+    Duration::from_secs(1),
+    Duration::from_secs(5),
+    Duration::from_secs(20),
+    Duration::from_secs(60),
+];
+/// A wallpaper that ran this long works: what went wrong before no longer counts against it.
+const STEADY_AFTER: Duration = Duration::from_secs(60);
 
 enum Content {
     /// Shader, drawn by us through wgpu.
@@ -71,6 +83,8 @@ struct Active {
     /// The last frame, shown over the content while it rests and until it has drawn again.
     still: Option<Picture>,
     _window: Arc<WallpaperWindow>,
+    /// When it was put on screen.
+    since: Instant,
     /// Seconds of playback; stands still while paused.
     time: f32,
     /// Clicks and cursor movement, for shaders that react to them.
@@ -92,12 +106,84 @@ struct Slot {
     state: PlaybackState,
     /// Frame cap decided by the playback rules; `0` means the monitor's refresh rate.
     fps_cap: u32,
+    /// What went wrong with the wallpaper this monitor was last given.
+    failure: Option<Failure>,
+}
+
+/// A wallpaper that stopped or could not be shown.
+struct Failure {
+    wallpaper: String,
+    fit: FitMode,
+    error: String,
+    /// How many times in a row.
+    count: usize,
+    /// When to try again, if at all.
+    retry_at: Option<Instant>,
+}
+
+impl Slot {
+    fn new(monitor: MonitorInfo) -> Self {
+        Self { monitor, active: None, state: PlaybackState::Idle, fps_cap: 0, failure: None }
+    }
+
+    /// Notes that `wallpaper` stopped or could not be shown, and plans the next try unless
+    /// there is no point in one.
+    fn failed(
+        &mut self,
+        wallpaper: &str,
+        fit: FitMode,
+        error: &anyhow::Error,
+        retry: bool,
+        now: Instant,
+    ) {
+        let before = self
+            .failure
+            .take()
+            .filter(|f| f.wallpaper == wallpaper && f.fit == fit)
+            .map_or(0, |f| f.count);
+        // Without the shell there is nothing to draw on. That says nothing about the wallpaper,
+        // and finding out whether Explorer is back costs nothing.
+        let shell_gone = matches!(error.downcast_ref(), Some(PlatformError::ShellNotFound));
+        let (count, wait) = match shell_gone {
+            true => (before, Some(TICK)),
+            false => (before + 1, RETRY_AFTER.get(before).copied().filter(|_| retry)),
+        };
+        let error = format!("{error:#}");
+        match wait {
+            Some(_) if shell_gone => tracing::debug!("{}: {error}", self.monitor.id),
+            Some(wait) => tracing::error!(
+                "{}: cannot show `{wallpaper}`, trying again in {} s: {error}",
+                self.monitor.id,
+                wait.as_secs()
+            ),
+            None => tracing::error!(
+                "{}: cannot show `{wallpaper}`, giving up: {error}",
+                self.monitor.id
+            ),
+        }
+        self.failure = Some(Failure {
+            wallpaper: wallpaper.to_owned(),
+            fit,
+            error,
+            count,
+            retry_at: wait.map(|wait| now + wait),
+        });
+    }
+
+    /// `true` while `wallpaper` failed here and it is not time to try it again.
+    fn is_waiting(&self, wallpaper: &str, fit: FitMode, now: Instant) -> bool {
+        self.failure.as_ref().is_some_and(|f| {
+            f.wallpaper == wallpaper && f.fit == fit && f.retry_at.is_none_or(|at| now < at)
+        })
+    }
 }
 
 pub struct Engine {
     config: Config,
     library: Library,
     gpu: Option<Arc<Gpu>>,
+    /// `true` once a real graphics card was used, as opposed to Windows' software renderer.
+    has_card: bool,
     slots: Vec<Slot>,
     user_paused: bool,
     quit: bool,
@@ -139,6 +225,7 @@ impl Engine {
         let mut engine = Self {
             library,
             gpu: None,
+            has_card: false,
             slots: Vec::new(),
             user_paused: false,
             quit: false,
@@ -228,26 +315,13 @@ impl Engine {
             tracing::info!("display layout or shell changed; rebuilding wallpaper windows");
             self.rebuild_slots();
         }
-        // Asynchronous video failures (unsupported codec, GPU device lost) end the wallpaper,
-        // and it is taken out of the config so the next start does not try it again.
-        let mut failed = Vec::new();
-        for slot in &mut self.slots {
-            if let Some(Active { content: Content::Video { player, .. }, wallpaper, .. }) =
-                &slot.active
-                && let Some(err) = player.take_error()
-            {
-                tracing::error!("{}: `{wallpaper}` stopped: {err}", slot.monitor.id);
-                failed.push((slot.monitor.id.clone(), wallpaper.clone()));
-                slot.active = None;
-            }
-        }
-        if !failed.is_empty() {
-            for (monitor, wallpaper) in failed {
-                self.unassign(&monitor, &wallpaper);
-            }
-            if let Err(err) = self.config.save(&paths::config_file()) {
-                tracing::warn!("cannot save config: {err:#}");
-            }
+        self.collect_failures();
+        let now = Instant::now();
+        let due = |slot: &Slot| {
+            slot.failure.as_ref().and_then(|f| f.retry_at).is_some_and(|at| now >= at)
+        };
+        if self.slots.iter().any(due) {
+            self.apply_config();
         }
         self.update_states();
         self.rotate();
@@ -263,6 +337,51 @@ impl Engine {
                 stats.frames,
                 stats.render_time.as_secs_f64() * 1000.0 / f64::from(stats.frames)
             );
+        }
+    }
+
+    /// Takes down wallpapers that stopped by themselves. One that cannot be played is taken out
+    /// of the config, so the next start does not try it again. One that lost the graphics
+    /// device (a driver update, a driver that was reset) only has to be started again.
+    fn collect_failures(&mut self) {
+        // One time for all of them, so monitors that lost the same device come back together.
+        let now = Instant::now();
+        let mut unplayable = Vec::new();
+        for slot in &mut self.slots {
+            let Some(active) = &slot.active else { continue };
+            let (error, lasting) = match &active.content {
+                Content::Video { player, .. } => match player.take_error() {
+                    Some(err) => {
+                        let lasting = matches!(
+                            err,
+                            VideoError::UnsupportedFormat { .. } | VideoError::Decode { .. }
+                        );
+                        (anyhow::Error::from(err), lasting)
+                    }
+                    None => continue,
+                },
+                Content::Render(surface) if surface.is_lost() => {
+                    (piko_render::RenderError::DeviceLost.into(), false)
+                }
+                _ => continue,
+            };
+            let Some(active) = slot.active.take() else { continue };
+            if active.since.elapsed() >= STEADY_AFTER {
+                slot.failure = None;
+            }
+            slot.failed(&active.wallpaper, active.fit, &error, !lasting, now);
+            if lasting {
+                unplayable.push((slot.monitor.id.clone(), active.wallpaper));
+            }
+        }
+        if unplayable.is_empty() {
+            return;
+        }
+        for (monitor, wallpaper) in unplayable {
+            self.unassign(&monitor, &wallpaper);
+        }
+        if let Err(err) = self.config.save(&paths::config_file()) {
+            tracing::warn!("cannot save config: {err:#}");
         }
     }
 
@@ -402,8 +521,8 @@ impl Engine {
                 tracing::info!("{monitor}: `{wallpaper}` wakes");
             }
             Err(err) => {
-                tracing::error!("{monitor}: cannot wake `{wallpaper}`: {err:#}");
                 self.slots[index].active = None;
+                self.slots[index].failed(&wallpaper, fit, &err, true, Instant::now());
             }
         }
     }
@@ -506,10 +625,7 @@ impl Engine {
     fn rebuild_slots(&mut self) {
         // Drop every window first: after an Explorer restart the old parents are gone.
         self.clock.reset();
-        self.slots = piko_platform::monitors()
-            .into_iter()
-            .map(|monitor| Slot { monitor, active: None, state: PlaybackState::Idle, fps_cap: 0 })
-            .collect();
+        self.slots = piko_platform::monitors().into_iter().map(Slot::new).collect();
         self.apply_config();
     }
 
@@ -520,25 +636,31 @@ impl Engine {
             self.clock.update(&self.config.clock, &monitors).map(|wait| Instant::now() + wait);
     }
 
-    /// Makes every monitor show what the config says. Failures are logged, not returned.
+    /// Makes every monitor show what the config says. A wallpaper that cannot be shown is
+    /// tried again later, see [`RETRY_AFTER`].
     fn apply_config(&mut self) {
+        let now = Instant::now();
         for index in 0..self.slots.len() {
-            let wanted = self.config.monitor(&self.slots[index].monitor.id);
-            let current = self.slots[index].active.as_ref().map(|a| (a.wallpaper.as_str(), a.fit));
-            match wanted.wallpaper {
-                None => self.slots[index].active = None,
-                Some(id) if current == Some((id.as_str(), wanted.fit)) => {}
-                Some(id) => match self.library.get(&id) {
-                    Some(entry) => {
-                        if let Err(err) = self.load(index, &entry, wanted.fit) {
-                            tracing::error!("cannot show `{id}`: {err:#}");
-                        }
-                    }
-                    None => {
-                        tracing::warn!("wallpaper `{id}` is not in the library");
-                        self.slots[index].active = None;
-                    }
-                },
+            let slot = &mut self.slots[index];
+            let wanted = self.config.monitor(&slot.monitor.id);
+            let Some(id) = wanted.wallpaper else {
+                slot.active = None;
+                slot.failure.iter_mut().for_each(|f| f.retry_at = None);
+                continue;
+            };
+            let current = slot.active.as_ref().map(|a| (a.wallpaper.as_str(), a.fit));
+            if current == Some((id.as_str(), wanted.fit)) || slot.is_waiting(&id, wanted.fit, now) {
+                continue;
+            }
+            let result = match self.library.get(&id) {
+                Some(entry) => self.load(index, &entry, wanted.fit),
+                None => {
+                    slot.active = None;
+                    Err(anyhow!("`{id}` is not in the library"))
+                }
+            };
+            if let Err(err) = result {
+                self.slots[index].failed(&id, wanted.fit, &err, true, now);
             }
         }
         self.update_resources();
@@ -573,10 +695,22 @@ impl Engine {
     }
 
     fn gpu(&mut self) -> anyhow::Result<Arc<Gpu>> {
-        if self.gpu.is_none() {
-            self.gpu = Some(Gpu::new(true)?);
+        if let Some(gpu) = self.gpu.take() {
+            if !gpu.is_lost() {
+                return Ok(self.gpu.insert(gpu).clone());
+            }
+            // Windows hands out the same broken device again for as long as somebody has it.
+            drop(gpu);
+            self.collect_failures();
         }
-        Ok(self.gpu.clone().expect("just initialised"))
+        let gpu = Gpu::new(true)?;
+        // While a driver is being replaced only the software renderer is there. It would keep
+        // the processor busy long after the graphics card is back.
+        if gpu.is_software() && self.has_card {
+            bail!("the graphics card is not available");
+        }
+        self.has_card |= !gpu.is_software();
+        Ok(self.gpu.insert(gpu).clone())
     }
 
     /// Loads a wallpaper onto one monitor. On failure the monitor keeps what it had.
@@ -588,6 +722,8 @@ impl Engine {
         let window = Arc::new(WallpaperWindow::new(&monitor)?);
         let content = self.start_content(entry, &window, fit, Duration::ZERO)?;
 
+        // It counts as a failure again only if it stops soon; see `collect_failures`.
+        self.slots[index].failure.iter_mut().for_each(|f| f.retry_at = None);
         // Replacing `active` drops the previous window only now, so there is no gap.
         self.slots[index].active = Some(Active {
             wallpaper: entry.id().to_owned(),
@@ -595,6 +731,7 @@ impl Engine {
             _window: window,
             content,
             still: None,
+            since: Instant::now(),
             time: 0.0,
             pointer: PointerHistory::default(),
             hears: matches!(entry.manifest.kind, WallpaperKind::Shader | WallpaperKind::Web)
@@ -797,14 +934,24 @@ impl Engine {
             }
             Request::ClearWallpaper { monitor } => {
                 self.assign(monitor.as_deref(), None)?;
+                let cleared =
+                    |slot: &&mut Slot| monitor.as_ref().is_none_or(|m| *m == slot.monitor.id);
+                self.slots.iter_mut().filter(cleared).for_each(|slot| slot.failure = None);
                 self.save_and_apply()?;
                 Response::Ok
             }
-            Request::Import { path } => Response::Wallpaper(Box::new(self.library.import(&path)?)),
-            Request::ImportAs { path, meta, preview } => Response::Wallpaper(Box::new(
-                self.library.import_as(&path, meta, preview.as_deref())?,
-            )),
+            Request::Import { path } => {
+                let entry = self.library.import(&path)?;
+                self.imported(&entry, path.is_dir());
+                Response::Wallpaper(Box::new(entry))
+            }
+            Request::ImportAs { path, meta, preview } => {
+                let entry = self.library.import_as(&path, meta, preview.as_deref())?;
+                self.imported(&entry, false);
+                Response::Wallpaper(Box::new(entry))
+            }
             Request::Remove { wallpaper } => {
+                self.wallpaper(&wallpaper)?;
                 for monitor in self.config.monitors.values_mut() {
                     if monitor.wallpaper.as_deref() == Some(wallpaper.as_str()) {
                         monitor.wallpaper = None;
@@ -827,6 +974,7 @@ impl Engine {
             Request::GetConfig => Response::Config(Box::new(self.config.clone())),
             Request::SetConfig { config } => {
                 self.config = config.sanitized();
+                self.slots.iter_mut().for_each(|slot| slot.failure = None);
                 self.save_and_apply()?;
                 Response::Ok
             }
@@ -877,10 +1025,30 @@ impl Engine {
         })
     }
 
+    /// Forgets what went wrong with an older version of a wallpaper that was just imported.
+    /// `replaced` says its files may have changed: it is then started again where it is shown.
+    fn imported(&mut self, entry: &WallpaperEntry, replaced: bool) {
+        self.preview_failures.remove(entry.id());
+        for index in 0..self.slots.len() {
+            let slot = &mut self.slots[index];
+            if slot.failure.as_ref().is_some_and(|f| f.wallpaper == entry.id()) {
+                slot.failure = None;
+            }
+            let shown = slot.active.as_ref().filter(|a| a.wallpaper == entry.id()).map(|a| a.fit);
+            if let Some(fit) = shown.filter(|_| replaced)
+                && let Err(err) = self.load(index, entry, fit)
+            {
+                tracing::warn!("cannot show the new version of `{}`: {err:#}", entry.id());
+            }
+        }
+        self.apply_config();
+    }
+
     /// Renders a thumbnail for every shader wallpaper that has none and records it in the
     /// manifest. Runs when a client lists the library, so an idle daemon never pays for it.
     fn ensure_previews(&mut self) {
         const PREVIEW_FILE: &str = "preview.png";
+        let mut rendered = false;
         for mut entry in self.library.scan() {
             if entry.manifest.kind != WallpaperKind::Shader
                 || entry.manifest.preview.is_some()
@@ -888,6 +1056,7 @@ impl Engine {
             {
                 continue;
             }
+            rendered = true;
             let result = (|| -> anyhow::Result<()> {
                 let gpu = self.gpu()?;
                 let source = std::fs::read_to_string(entry.entry_path())?;
@@ -908,6 +1077,10 @@ impl Engine {
                 tracing::warn!("no preview for `{}`: {err:#}", entry.id());
                 self.preview_failures.insert(entry.id().to_owned());
             }
+        }
+        if rendered {
+            // The GPU device may have been opened just for this.
+            self.update_resources();
         }
     }
 
@@ -977,6 +1150,7 @@ impl Engine {
             if monitor.is_some_and(|m| m != id) {
                 continue;
             }
+            self.slots[index].failure = None;
             let fit = self.config.monitor(&id).fit;
             if let Err(err) = self.load(index, &entry, fit) {
                 self.config = previous;
@@ -1026,6 +1200,16 @@ impl Engine {
         if settings.wallpaper.as_deref() == Some(wallpaper) {
             settings.wallpaper = None;
             self.config.monitors.insert(monitor.to_owned(), settings);
+        }
+        // Once no monitor is left on the shared entry, it would only bring the wallpaper back
+        // on the next one that is plugged in.
+        let shared_is_used =
+            self.slots.iter().any(|s| !self.config.monitors.contains_key(&s.monitor.id));
+        if !shared_is_used
+            && let Some(shared) = self.config.monitors.get_mut(ALL_MONITORS)
+            && shared.wallpaper.as_deref() == Some(wallpaper)
+        {
+            shared.wallpaper = None;
         }
     }
 
@@ -1085,6 +1269,11 @@ impl Engine {
                     wallpaper: slot.active.as_ref().map(|a| a.wallpaper.clone()),
                     fit: self.config.monitor(&slot.monitor.id).fit,
                     state: slot.state,
+                    error: slot
+                        .failure
+                        .as_ref()
+                        .filter(|_| slot.active.is_none())
+                        .map(|f| f.error.clone()),
                 })
                 .collect(),
         }

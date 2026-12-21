@@ -7,6 +7,11 @@ format and the IPC protocol.
 
 ## [Unreleased]
 
+### Added
+
+- `piko status` says why a monitor has no wallpaper when the one it was given cannot be
+  shown.
+
 ### Fixed
 
 - Importing a wallpaper folder no longer deletes the installed version first. An import
@@ -18,6 +23,11 @@ format and the IPC protocol.
 - Starting the engine a second time no longer empties the log of the one that is running.
   The log of the previous run is kept as `daemon.previous.log`, and crashes are written to
   the log.
+- The engine no longer ends when the graphics driver is updated or reset. The wallpapers
+  that were on screen are started again, a few times at growing intervals, and so are ones
+  that could not be shown because Explorer was restarting or a file was missing.
+- Importing a new version of a wallpaper folder updates it where it is already on screen.
+- A video that cannot be played is also taken off monitors plugged in later.
 
 ## [0.4.0] - 2026-12-17
 

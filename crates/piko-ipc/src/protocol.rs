@@ -134,6 +134,10 @@ pub struct MonitorStatus {
     #[serde(default)]
     pub fit: FitMode,
     pub state: PlaybackState,
+    /// Why this monitor shows no wallpaper although it was given one: the wallpaper could not
+    /// be shown, or stopped with an error.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

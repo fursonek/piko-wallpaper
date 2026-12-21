@@ -32,6 +32,7 @@ fn monitor(id: &str, x: i32, primary: bool) -> MonitorStatus {
         wallpaper: None,
         fit: Default::default(),
         state: PlaybackState::Idle,
+        error: None,
     }
 }
 

@@ -122,6 +122,14 @@ pub fn format_status(status: &Status) -> String {
         ]);
     }
     out.push_str(&table.render());
+
+    let mut failed = status.monitors.iter().filter_map(|m| Some((&m.id, m.error.as_ref()?)));
+    if let Some(first) = failed.next() {
+        out.push_str("\nNot shown:\n");
+        for (id, error) in std::iter::once(first).chain(failed) {
+            let _ = writeln!(out, "  {}: {}", sanitize(id), sanitize(error));
+        }
+    }
     out
 }
 
@@ -220,6 +228,7 @@ pub(crate) mod tests {
             wallpaper: wallpaper.map(Into::into),
             fit: Default::default(),
             state: if wallpaper.is_some() { PlaybackState::Running } else { PlaybackState::Idle },
+            error: None,
         }
     }
 
@@ -261,6 +270,21 @@ pub(crate) mod tests {
              MONITOR  NAME                  RESOLUTION  POSITION  REFRESH  SCALE  STATE    WALLPAPER\n\
              m1       Display m1 (primary)  2560x1440   0,0       144 Hz   125%   running  local.clip\n\
              m2       Display m2            2560x1440   2560,0    144 Hz   125%   idle     -\n"
+        );
+    }
+
+    #[test]
+    fn status_says_why_a_wallpaper_is_missing() {
+        let mut broken = monitor("m2", false, None);
+        broken.error = Some("no decoder for this video".into());
+        let status = Status {
+            version: "0.1.0".into(),
+            protocol: 1,
+            paused: false,
+            monitors: vec![monitor("m1", true, Some("local.clip")), broken],
+        };
+        assert!(
+            format_status(&status).ends_with("\nNot shown:\n  m2: no decoder for this video\n")
         );
     }
 

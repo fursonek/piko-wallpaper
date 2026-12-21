@@ -229,6 +229,7 @@ fn status(state: &State) -> Status {
                 wallpaper,
                 fit: fit_of(state_ref, m.id),
                 state,
+                error: None,
             }
         })
         .collect();
