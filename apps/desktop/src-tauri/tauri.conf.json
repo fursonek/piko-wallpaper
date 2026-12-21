@@ -57,7 +57,7 @@
     "externalBin": ["binaries/piko-daemon", "binaries/piko"],
     "publisher": "Piko Wallpaper contributors",
     "homepage": "https://github.com/fursonek/piko-wallpaper",
-    "longDescription": "Live wallpapers for your desktop: shaders, videos and images, light on resources. Free and open source.",
+    "longDescription": "Live wallpapers for your desktop: shaders, videos, web pages and images, light on resources. Free and open source.",
     "windows": {
       "nsis": {
         "installMode": "currentUser",

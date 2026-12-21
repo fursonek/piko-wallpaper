@@ -147,8 +147,8 @@ The values a user chose are stored by the engine, not in the wallpaper, and appl
 wallpaper on every monitor that shows it. A stored value that no longer fits the declaration
 (for example after the author narrowed a slider's range) is replaced by the default.
 
-Shader wallpapers read their properties from `piko_props` (section 4.3). Delivery to web
-wallpapers is not part of this draft yet.
+Shader wallpapers read their properties from `piko_props` (section 4.3), web wallpapers from
+`piko.properties` (section 4.4). Other types have no use for them.
 
 ```toml
 [properties.speed]
@@ -193,8 +193,9 @@ permission is a request; the engine or the user MAY still deny it.
 
 An unknown permission value makes the manifest invalid for spec 1 engines.
 
-> Reference engine status: `audio` is offered to shader wallpapers (see 4.3). The other
-> capabilities are not offered yet and are only validated.
+> Reference engine status: `audio` is offered to shader and web wallpapers (see 4.3 and 4.4)
+> and `network` to web wallpapers (see 4.4). `system-info` is not offered yet and is only
+> validated.
 
 ## 4. Wallpaper types
 
