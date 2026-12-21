@@ -41,6 +41,8 @@ format and the IPC protocol.
 - Videos follow the reduced frame rate of the "Throttle" rules, and a new frame rate
   limit, while they play. Both only reached shaders; a video kept the limit it was started
   with.
+- Wallpapers pause while the displays are switched off to save power. Nothing was visible,
+  but shaders and videos went on being drawn.
 
 ## [0.4.0] - 2026-12-17
 

@@ -48,9 +48,8 @@ impl SystemSnapshot {
 
 /// Values that replace probed ones in a snapshot.
 ///
-/// Used by the daemon for state it learns from events rather than polling (`display_off` from
-/// `WM_POWERBROADCAST`, `user_paused` from the tray) and for debugging ("pretend we are on
-/// battery"). `None` keeps the probed value.
+/// For state that is learned from events rather than polling (`display_off`, `user_paused` from
+/// the tray) and for debugging ("pretend we are on battery"). `None` keeps the probed value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Overrides {

@@ -5,9 +5,8 @@
 //!
 //! Not probed, because there is nothing cheap to poll:
 //! - `user_paused` is the daemon's own state.
-//! - `display_off`: Windows has no clean polling API for the console display state. The daemon
-//!   must register for `GUID_CONSOLE_DISPLAY_STATE` (`RegisterPowerSettingNotification`) and
-//!   feed the value from `WM_POWERBROADCAST` / `PBT_POWERSETTINGCHANGE`.
+//! - `display_off`: Windows only tells who asked to be notified. The daemon takes it from
+//!   `piko_platform::displays_off`.
 //!
 //! Both are left `false`; set them on the returned snapshot (or via [`crate::Overrides`]).
 

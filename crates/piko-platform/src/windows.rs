@@ -15,13 +15,16 @@ use std::ffi::c_void;
 use std::num::NonZeroIsize;
 use std::rc::{Rc, Weak};
 use std::sync::Once;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use raw_window_handle::{
     DisplayHandle, HandleError, HasDisplayHandle, HasWindowHandle, RawWindowHandle,
     Win32WindowHandle, WindowHandle,
 };
 use windows::Win32::Foundation::HMODULE;
-use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+use windows::Win32::Foundation::{
+    ERROR_SUCCESS, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
+};
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_BOX, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice,
@@ -44,7 +47,11 @@ use windows::Win32::Graphics::Gdi::{
     HDC, HMONITOR, MONITOR_DEFAULTTONEAREST, MONITORINFO, MONITORINFOEXW, MonitorFromPoint,
 };
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+use windows::Win32::System::Power::{
+    DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS, POWERBROADCAST_SETTING, PowerSettingRegisterNotification,
+};
 use windows::Win32::System::SystemInformation::GetLocalTime;
+use windows::Win32::System::SystemServices::{GUID_SESSION_DISPLAY_STATUS, PowerMonitorOff};
 use windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetDpiForMonitor, MDT_EFFECTIVE_DPI,
     SetProcessDpiAwarenessContext,
@@ -751,6 +758,46 @@ impl Drop for OverlayWindow {
             let _ = DestroyWindow(self.hwnd());
         }
     }
+}
+
+/// `true` while Windows has switched the displays off, as it does when nobody uses the computer
+/// for a while. The first call starts listening for it.
+pub fn displays_off() -> bool {
+    static OFF: AtomicBool = AtomicBool::new(false);
+    static LISTEN: Once = Once::new();
+
+    /// Called by Windows on a thread of its own, once right away and then on every change.
+    unsafe extern "system" fn changed(_: *const c_void, event: u32, setting: *const c_void) -> u32 {
+        if event == PBT_POWERSETTINGCHANGE && !setting.is_null() {
+            // SAFETY: for this event `setting` points to a `POWERBROADCAST_SETTING`, whose data
+            // is a `MONITOR_DISPLAY_STATE` for the one setting we listen to.
+            let state = unsafe {
+                let setting = setting.cast::<POWERBROADCAST_SETTING>();
+                (&raw const (*setting).Data).cast::<i32>().read_unaligned()
+            };
+            OFF.store(state == PowerMonitorOff.0, Ordering::Relaxed);
+        }
+        ERROR_SUCCESS.0
+    }
+
+    LISTEN.call_once(|| {
+        let mut parameters = DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS {
+            Callback: Some(changed),
+            Context: std::ptr::null_mut(),
+        };
+        let mut registration = std::ptr::null_mut();
+        // SAFETY: the parameters are only read during the call. The registration is kept for as
+        // long as the process runs, and so is the callback.
+        let _ = unsafe {
+            PowerSettingRegisterNotification(
+                &GUID_SESSION_DISPLAY_STATUS,
+                DEVICE_NOTIFY_CALLBACK,
+                HANDLE((&raw mut parameters).cast()),
+                &mut registration,
+            )
+        };
+    });
+    OFF.load(Ordering::Relaxed)
 }
 
 /// Outcome of [`pump_messages`].

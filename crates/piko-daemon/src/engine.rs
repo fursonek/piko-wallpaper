@@ -411,6 +411,7 @@ impl Engine {
             .collect();
         let mut snapshot = self.prober.snapshot(&areas, now);
         snapshot.user_paused = self.user_paused;
+        snapshot.display_off = piko_platform::displays_off();
         let update = self.rules.update(&snapshot, areas.iter().map(|a| a.id.as_str()), now);
 
         for slot in &mut self.slots {
