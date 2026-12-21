@@ -2,6 +2,9 @@
 
 import type { Property, TomlValue } from './types';
 
+/** Longest text a property holds, `MAX_TEXT` in piko-core. */
+export const MAX_TEXT = 1024;
+
 const COLOR = /^#[0-9a-f]{6}$/i;
 
 /** The value in effect: the stored one when it fits the declaration, the default otherwise. */

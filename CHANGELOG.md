@@ -28,6 +28,8 @@ format and the IPC protocol.
   that could not be shown because Explorer was restarting or a file was missing.
 - Importing a new version of a wallpaper folder updates it where it is already on screen.
 - A video that cannot be played is also taken off monitors plugged in later.
+- The settings of a web wallpaper are shown in the app, text ones included. They could
+  only be changed with `piko property`.
 
 ## [0.4.0] - 2026-12-17
 

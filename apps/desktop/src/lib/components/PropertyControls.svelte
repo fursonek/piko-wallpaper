@@ -6,15 +6,17 @@
   import { ChevronDown, RotateCcw } from '@lucide/svelte';
   import { app } from '../app.svelte';
   import { t } from '../i18n.svelte';
-  import { currentValue, formatSlider, sliderStep } from '../properties';
+  import { currentValue, formatSlider, MAX_TEXT, sliderStep } from '../properties';
   import type { TomlValue, WallpaperEntry } from '../types';
   import Switch from './Switch.svelte';
 
   let { entry }: { entry: WallpaperEntry } = $props();
 
   const id = $derived(entry.manifest.id);
-  // Text never reaches a shader, so there is nothing to show for it.
-  const properties = $derived(Object.entries(entry.manifest.properties ?? {}).filter(([, p]) => p.type !== 'text'));
+  // Text never reaches a shader, so there is nothing to show for it there.
+  const properties = $derived(
+    Object.entries(entry.manifest.properties ?? {}).filter(([, p]) => p.type !== 'text' || entry.manifest.type === 'web'),
+  );
   const stored = $derived(app.config?.properties[id]);
   const changed = $derived(properties.some(([name]) => stored?.[name] !== undefined));
 
@@ -93,6 +95,18 @@
             </select>
             <ChevronDown size={13} class="pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-faint" />
           </div>
+        </label>
+      {:else if property.type === 'text' && typeof value === 'string'}
+        <label class="flex flex-col gap-2">
+          <span class="min-w-0 truncate text-[13px] font-medium">{property.label}</span>
+          <input
+            type="text"
+            class="input h-7 w-full text-[12.5px]"
+            maxlength={MAX_TEXT}
+            spellcheck="false"
+            {value}
+            oninput={(e) => set(name, e.currentTarget.value)}
+          />
         </label>
       {/if}
     {/each}

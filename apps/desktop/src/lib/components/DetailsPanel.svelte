@@ -104,7 +104,7 @@
         </p>
       </div>
 
-      {#if m.type === 'shader' && app.config}
+      {#if (m.type === 'shader' || m.type === 'web') && app.config}
         <PropertyControls {entry} />
       {/if}
 

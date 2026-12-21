@@ -84,10 +84,14 @@ let wallpapers: WallpaperEntry[] = [
   entry('dev.piko.clock', 'Minimal Clock', 'web', 'index.html', {
     author: 'Piko Wallpaper',
     tags: ['clock', 'minimal'],
+    properties: {
+      greeting: { type: 'text', label: 'Greeting', default: 'Good evening' },
+      seconds: { type: 'bool', label: 'Seconds', default: false },
+    },
   }),
   entry('dev.piko.ocean', 'Ocean Loop', 'video', 'ocean.mp4', {
     tags: ['nature'],
-    description: 'Placeholder video entry.',
+    description: 'https://www.example.com/wallpapers/ocean-loop',
   }),
   entry('dev.piko.forest', 'Forest Morning', 'image', 'forest.svg', {
     tags: ['nature', 'green'],
