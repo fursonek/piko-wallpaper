@@ -70,9 +70,19 @@ impl Library {
         let mut entries: Vec<WallpaperEntry> = read_dir
             .flatten()
             .filter(|e| e.path().is_dir())
+            // No id starts with a dot: these are imports that were cut short.
+            .filter(|e| !e.file_name().to_string_lossy().starts_with('.'))
             .filter_map(|e| {
                 let dir = e.path();
                 match Manifest::load(&dir.join(MANIFEST_FILE)) {
+                    Ok(manifest) if e.file_name() != manifest.id.as_str() => {
+                        tracing::warn!(
+                            "skipping {}: the folder must be named `{}`, after the wallpaper's id",
+                            dir.display(),
+                            manifest.id
+                        );
+                        None
+                    }
                     Ok(manifest) => Some(WallpaperEntry { manifest, dir }),
                     Err(err) => {
                         tracing::warn!("skipping {}: {err}", dir.display());
@@ -101,6 +111,9 @@ impl Library {
         if source.is_dir() { self.import_dir(source) } else { self.import_file(source) }
     }
 
+    /// Installs a wallpaper folder, replacing the installed wallpaper with the same id. The
+    /// folder is copied under another name first, so an import that fails halfway leaves the
+    /// installed wallpaper as it was.
     fn import_dir(&self, source: &Path) -> anyhow::Result<WallpaperEntry> {
         let manifest = Manifest::load(&source.join(MANIFEST_FILE))
             .with_context(|| format!("{} is not a wallpaper directory", source.display()))?;
@@ -108,11 +121,45 @@ impl Library {
             bail!("entry file `{}` is missing", manifest.entry);
         }
         let dir = self.root.join(&manifest.id);
-        if dir.exists() {
-            std::fs::remove_dir_all(&dir)?;
+        let origin = source.canonicalize()?;
+        if dir.canonicalize().is_ok_and(|installed| installed == origin) {
+            // The library's own copy: it is already where it belongs.
+            return Ok(WallpaperEntry { manifest, dir });
         }
-        copy_dir(source, &dir)?;
+        if self.root.canonicalize()?.starts_with(&origin) {
+            bail!("{} contains the wallpaper library itself", source.display());
+        }
+
+        let incoming = self.root.join(format!(".{}.new", manifest.id));
+        remove_if_there(&incoming)?;
+        let installed = copy_dir(source, &incoming)
+            .with_context(|| format!("cannot copy {}", source.display()))
+            .and_then(|()| self.swap_in(&incoming, &dir));
+        if let Err(err) = installed {
+            let _ = std::fs::remove_dir_all(&incoming);
+            return Err(err);
+        }
         Ok(WallpaperEntry { manifest, dir })
+    }
+
+    /// Puts the folder `incoming` in the place of `dir`.
+    fn swap_in(&self, incoming: &Path, dir: &Path) -> anyhow::Result<()> {
+        if !dir.exists() {
+            return Ok(std::fs::rename(incoming, dir)?);
+        }
+        let outgoing = incoming.with_extension("old");
+        remove_if_there(&outgoing)?;
+        // Windows does not move a folder while one of its files is open.
+        std::fs::rename(dir, &outgoing)
+            .context("the installed wallpaper is in use; take it off the desktop first")?;
+        if let Err(err) = std::fs::rename(incoming, dir) {
+            let _ = std::fs::rename(&outgoing, dir);
+            return Err(err.into());
+        }
+        if let Err(err) = std::fs::remove_dir_all(&outgoing) {
+            tracing::warn!("cannot delete {}: {err}", outgoing.display());
+        }
+        Ok(())
     }
 
     fn import_file(&self, source: &Path) -> anyhow::Result<WallpaperEntry> {
@@ -269,14 +316,23 @@ fn same_contents(a: &Path, b: &Path) -> std::io::Result<bool> {
     }
 }
 
+fn remove_if_there(dir: &Path) -> std::io::Result<()> {
+    match std::fs::remove_dir_all(dir) {
+        Err(err) if err.kind() != std::io::ErrorKind::NotFound => Err(err),
+        _ => Ok(()),
+    }
+}
+
+/// Copies files and folders. Symbolic links are left out: they may point anywhere on the disk.
 fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
     std::fs::create_dir_all(to)?;
     for entry in std::fs::read_dir(from)? {
         let entry = entry?;
+        let kind = entry.file_type()?;
         let target = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
+        if kind.is_dir() {
             copy_dir(&entry.path(), &target)?;
-        } else {
+        } else if kind.is_file() {
             std::fs::copy(entry.path(), target)?;
         }
     }
@@ -337,6 +393,62 @@ mod tests {
 
         let bad = ImportMeta { id: "Not Valid".into(), name: "x".into(), ..Default::default() };
         assert!(library.import_as(&clip, bad, None).is_err());
+    }
+
+    /// A wallpaper folder with one shader in it.
+    fn shader_dir(dir: &Path, id: &str, shader: &str) {
+        std::fs::create_dir_all(dir.join("assets")).unwrap();
+        std::fs::write(dir.join("main.wgsl"), shader).unwrap();
+        std::fs::write(dir.join("assets").join("notes.txt"), b"x").unwrap();
+        let manifest = format!(
+            "spec = 1\nid = \"{id}\"\nname = \"Test\"\ntype = \"shader\"\nentry = \"main.wgsl\"\n"
+        );
+        std::fs::write(dir.join(MANIFEST_FILE), manifest).unwrap();
+    }
+
+    #[test]
+    fn importing_a_folder_again_replaces_it() {
+        let tmp = tempfile::tempdir().unwrap();
+        let source = tmp.path().join("source");
+        let library = Library::new(tmp.path().join("lib"));
+        shader_dir(&source, "test.rain", "one");
+        let entry = library.import(&source).unwrap();
+        assert!(entry.dir.join("assets").join("notes.txt").is_file());
+
+        shader_dir(&source, "test.rain", "two");
+        std::fs::remove_dir_all(source.join("assets")).unwrap();
+        assert_eq!(library.import(&source).unwrap(), entry);
+        assert_eq!(std::fs::read_to_string(entry.entry_path()).unwrap(), "two");
+        assert!(!entry.dir.join("assets").exists(), "files of the old version are gone");
+        let left: Vec<_> = std::fs::read_dir(library.root()).unwrap().flatten().collect();
+        assert_eq!(left.len(), 1, "nothing is left behind: {left:?}");
+    }
+
+    #[test]
+    fn importing_from_the_library_itself_loses_nothing() {
+        let tmp = tempfile::tempdir().unwrap();
+        let library = Library::new(tmp.path().join("lib"));
+        shader_dir(&tmp.path().join("source"), "test.rain", "one");
+        let entry = library.import(&tmp.path().join("source")).unwrap();
+
+        assert_eq!(library.import(&entry.dir).unwrap(), entry);
+        assert_eq!(std::fs::read_to_string(entry.entry_path()).unwrap(), "one");
+
+        // A folder around the library would be copied into itself.
+        shader_dir(tmp.path(), "test.all", "all");
+        assert!(library.import(tmp.path()).is_err());
+        assert_eq!(library.scan(), [entry]);
+    }
+
+    #[test]
+    fn scan_lists_only_what_can_be_used() {
+        let tmp = tempfile::tempdir().unwrap();
+        let library = Library::new(tmp.path());
+        shader_dir(&tmp.path().join("test.rain"), "test.rain", "x");
+        shader_dir(&tmp.path().join("renamed"), "test.snow", "x");
+        shader_dir(&tmp.path().join(".test.rain.new"), "test.rain", "x");
+        let ids: Vec<String> = library.scan().iter().map(|e| e.id().to_owned()).collect();
+        assert_eq!(ids, ["test.rain"]);
     }
 
     #[test]

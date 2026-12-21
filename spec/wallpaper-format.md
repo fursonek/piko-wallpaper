@@ -92,7 +92,7 @@ within a spec version (section 6).
 
 - be 1 to 128 bytes long;
 - consist only of lowercase ASCII letters `a-z`, digits `0-9`, `.`, `-` and `_`;
-- not start with `.`;
+- not start or end with `.`;
 - not contain `..`.
 
 Published wallpapers SHOULD use a reverse domain name or a namespace the author controls,

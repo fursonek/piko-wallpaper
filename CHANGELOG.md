@@ -7,6 +7,12 @@ format and the IPC protocol.
 
 ## [Unreleased]
 
+### Fixed
+
+- Importing a wallpaper folder no longer deletes the installed version first. An import
+  that fails halfway leaves it as it was, and importing a folder out of the library itself
+  does not wipe it.
+
 ## [0.4.0] - 2026-12-17
 
 ### Changed

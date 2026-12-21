@@ -165,7 +165,9 @@ pub fn is_valid_id(id: &str) -> bool {
         && id.bytes().all(|b| {
             b.is_ascii_lowercase() || b.is_ascii_digit() || matches!(b, b'.' | b'-' | b'_')
         })
+        // Ids are folder names, and Windows drops a dot at the end of one.
         && !id.starts_with('.')
+        && !id.ends_with('.')
         && !id.contains("..")
 }
 
@@ -218,6 +220,7 @@ default = "#ff00aa"
         assert!(Manifest::parse(&SAMPLE.replace("main.wgsl", "../evil.wgsl")).is_err());
         assert!(Manifest::parse(&SAMPLE.replace("main.wgsl", "C:/evil.wgsl")).is_err());
         assert!(Manifest::parse(&SAMPLE.replace("com.example.neon-rain", "Bad Id")).is_err());
+        assert!(Manifest::parse(&SAMPLE.replace("neon-rain", "neon-rain.")).is_err());
         assert!(Manifest::parse(&SAMPLE.replace("spec = 1", "spec = 99")).is_err());
     }
 }
