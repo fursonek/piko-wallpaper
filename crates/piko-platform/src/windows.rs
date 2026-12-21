@@ -25,6 +25,7 @@ use windows::Win32::Foundation::HMODULE;
 use windows::Win32::Foundation::{
     ERROR_SUCCESS, HANDLE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM,
 };
+use windows::Win32::Globalization::{GetUserDefaultUILanguage, LCIDToLocaleName};
 use windows::Win32::Graphics::Direct3D::D3D_DRIVER_TYPE_WARP;
 use windows::Win32::Graphics::Direct3D11::{
     D3D11_BOX, D3D11_CREATE_DEVICE_BGRA_SUPPORT, D3D11_SDK_VERSION, D3D11CreateDevice,
@@ -758,6 +759,15 @@ impl Drop for OverlayWindow {
             let _ = DestroyWindow(self.hwnd());
         }
     }
+}
+
+/// The language Windows itself is shown in, as a BCP 47 tag such as `pl-PL`. Empty when it is
+/// not known.
+pub fn ui_language() -> String {
+    let mut name = [0u16; 85];
+    let len = unsafe { LCIDToLocaleName(GetUserDefaultUILanguage().into(), Some(&mut name), 0) };
+    // The length counts the terminating zero.
+    String::from_utf16_lossy(&name[..(len.max(1) - 1) as usize])
 }
 
 /// `true` while Windows has switched the displays off, as it does when nobody uses the computer

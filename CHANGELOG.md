@@ -18,6 +18,7 @@ format and the IPC protocol.
   why. They were accepted before, but only WGSL shaders can be shown.
 - A web wallpaper that stays paused for more than ten seconds gives back memory it does
   not need while it waits, and the engine stops listening to the sound output for it.
+- The menu of the tray icon is in the language chosen in the settings: English or Polish.
 
 ### Fixed
 

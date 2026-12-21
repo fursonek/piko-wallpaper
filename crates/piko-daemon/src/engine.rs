@@ -272,7 +272,9 @@ impl Engine {
 
     pub fn run(mut self, inbox: Receiver<Command>) -> anyhow::Result<()> {
         tracing::info!("engine running, {} monitor(s)", self.slots.len());
-        self.tray = Tray::new().inspect_err(|err| tracing::warn!("no tray icon: {err:#}")).ok();
+        self.tray = Tray::new(&self.config.general.language)
+            .inspect_err(|err| tracing::warn!("no tray icon: {err:#}"))
+            .ok();
         crate::autostart::apply(self.config.general.autostart);
         let mut next_tick = Instant::now() + TICK;
         loop {
@@ -1294,6 +1296,9 @@ impl Engine {
         }
         self.rules.set_playback(self.config.playback.clone());
         self.prober.set_options(ProbeOptions::for_playback(&self.config.playback));
+        if let Some(tray) = &self.tray {
+            tray.set_language(&self.config.general.language);
+        }
         self.apply_config();
         Ok(())
     }
