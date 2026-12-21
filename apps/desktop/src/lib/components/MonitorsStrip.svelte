@@ -94,11 +94,11 @@
     {:else}
       <div class="relative shrink-0" style:width="{layout.width}px" style:height="{layout.height}px">
         {#each layout.items as item (item.monitor.id)}
-          {@const monitor = item.monitor}
-          {@const entry = entryFor(monitor)}
-          {@const number = displayNumber(monitor, app.monitors)}
-          {@const selected = app.targetMonitor === monitor.id}
-          {@const dropping = drag.entry !== null && drag.over === monitor.id}
+          {const monitor = $derived(item.monitor)}
+          {const entry = $derived(entryFor(monitor))}
+          {const number = $derived(displayNumber(monitor, app.monitors))}
+          {const selected = $derived(app.targetMonitor === monitor.id)}
+          {const dropping = $derived(drag.entry !== null && drag.over === monitor.id)}
           <button
             type="button"
             data-display={monitor.id}

@@ -77,7 +77,7 @@
 {/snippet}
 
 {#snippet swatches(label: string, value: string, change: (value: string) => void, same: boolean)}
-  {@const preset = COLORS.includes(value.toLowerCase())}
+  {const preset = $derived(COLORS.includes(value.toLowerCase()))}
   <div class="flex items-center gap-1.5" role="radiogroup" aria-label={label}>
     {#if same}
       <button
@@ -146,7 +146,7 @@
           class="clock-stage relative grid aspect-video w-[320px] shrink-0 grid-cols-3 grid-rows-3 overflow-hidden rounded-lg"
         >
           {#each CLOCK_POSITIONS as position (position)}
-            {@const active = clock.position === position}
+            {const active = $derived(clock.position === position)}
             <button
               type="button"
               role="radio"
@@ -163,9 +163,7 @@
             </button>
           {/each}
           <div
-            class="clock-face pointer-events-none absolute flex"
-            class:flex-col={!clock.date_above}
-            class:flex-col-reverse={clock.date_above}
+            class="clock-face pointer-events-none absolute flex {clock.date_above ? 'flex-col-reverse' : 'flex-col'}"
             data-position={clock.position}
             style:font-family={face.family}
             style:font-style={clock.italic ? 'italic' : 'normal'}

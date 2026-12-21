@@ -103,7 +103,7 @@
           </p>
         </div>
         {#if discover.info.credit}
-          {@const site = discover.info.credit}
+          {const site = $derived(discover.info.credit)}
           <!-- Coverr asks apps that use its API to show its logo, linked to its site. -->
           <button
             type="button"

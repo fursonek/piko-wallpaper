@@ -129,7 +129,7 @@
           {#if candidates.length > 0}
             <div class="mt-3 grid max-h-[232px] grid-cols-[repeat(auto-fill,minmax(104px,1fr))] gap-2 overflow-y-auto pr-1">
               {#each candidates as entry (entry.manifest.id)}
-                {@const on = chosen.has(entry.manifest.id)}
+                {const on = $derived(chosen.has(entry.manifest.id))}
                 <button
                   type="button"
                   class="group relative overflow-hidden rounded-md border text-left transition-colors

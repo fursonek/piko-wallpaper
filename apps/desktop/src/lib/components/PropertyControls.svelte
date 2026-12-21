@@ -42,9 +42,9 @@
     </div>
 
     {#each properties as [name, property] (name)}
-      {@const value = currentValue(property, stored?.[name])}
+      {const value = $derived(currentValue(property, stored?.[name]))}
       {#if property.type === 'slider' && typeof value === 'number'}
-        {@const step = sliderStep(property)}
+        {const step = $derived(sliderStep(property))}
         <div class="flex flex-col gap-2">
           <div class="flex items-baseline justify-between gap-3 text-[13px]">
             <span id="prop-{name}" class="min-w-0 truncate font-medium">{property.label}</span>

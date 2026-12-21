@@ -97,7 +97,7 @@
           <p class="mt-2 flex items-center gap-1.5 text-[12px] text-muted">
             <span class="flex gap-1">
               {#each activeOn as mon (mon.id)}
-                {@const number = displayNumber(mon, app.monitors)}
+                {const number = $derived(displayNumber(mon, app.monitors))}
                 <span class="display-chip" style:--chip={displayColor(number)}>{number}</span>
               {/each}
             </span>

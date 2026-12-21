@@ -32,7 +32,7 @@
 
 <div role="radiogroup" aria-label={label} class="inline-flex rounded-lg border border-line bg-surface p-0.5">
   {#each options as option, index (option.value)}
-    {@const active = option.value === value}
+    {const active = $derived(option.value === value)}
     <button
       bind:this={buttons[index]}
       type="button"
