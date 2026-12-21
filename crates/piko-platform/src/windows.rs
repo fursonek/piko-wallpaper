@@ -7,8 +7,8 @@
 //! * Before Windows 11 24H2: sending `0x052C` to `Progman` makes the shell create a top-level
 //!   `WorkerW` behind the one that hosts `SHELLDLL_DefView` (the icons). We parent to that
 //!   `WorkerW`.
-//! * Windows 11 24H2 and later: `SHELLDLL_DefView` and a `WorkerW` are both children of
-//!   `Progman`. We parent to `Progman` and sit between the two in Z order.
+//! * Windows 11 24H2 and later: `SHELLDLL_DefView` and a `WorkerW` below it are both children
+//!   of `Progman`. We parent to that `WorkerW`.
 
 use std::cell::RefCell;
 use std::ffi::c_void;
@@ -160,7 +160,6 @@ pub fn work_area(monitor: &MonitorInfo) -> (i32, i32, u32, u32) {
     }
 }
 
-/// Cursor position in virtual-desktop physical pixels.
 /// The mouse pointer as wallpapers see it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pointer {
@@ -200,20 +199,12 @@ fn over_desktop(point: POINT) -> bool {
     class == "Progman" || class == "WorkerW"
 }
 
-/// Where wallpaper windows get attached in the shell's window tree.
-#[derive(Debug, Clone, Copy)]
-struct DesktopHost {
-    /// Parent for wallpaper windows.
-    parent: HWND,
-    /// When set, wallpaper windows must be placed directly below this sibling (the icon view).
-    below: Option<HWND>,
-}
-
 fn find_window_ex(parent: Option<HWND>, after: Option<HWND>, class: PCWSTR) -> Option<HWND> {
     unsafe { FindWindowExW(parent, after, class, PCWSTR::null()) }.ok().filter(|h| !h.is_invalid())
 }
 
-fn find_desktop_host() -> Result<DesktopHost, PlatformError> {
+/// The window of the shell that wallpaper windows become children of.
+fn find_desktop_host() -> Result<HWND, PlatformError> {
     let progman = unsafe { FindWindowW(w!("Progman"), PCWSTR::null()) }
         .ok()
         .filter(|h| !h.is_invalid())
@@ -238,7 +229,7 @@ fn find_desktop_host() -> Result<DesktopHost, PlatformError> {
     if find_window_ex(Some(progman), None, w!("SHELLDLL_DefView")).is_some()
         && let Some(worker) = find_window_ex(Some(progman), None, w!("WorkerW"))
     {
-        return Ok(DesktopHost { parent: worker, below: None });
+        return Ok(worker);
     }
 
     // Older layout: find the top-level window hosting the icon view, then the WorkerW after it.
@@ -255,11 +246,8 @@ fn find_desktop_host() -> Result<DesktopHost, PlatformError> {
     unsafe {
         let _ = EnumWindows(Some(callback), LPARAM(&mut worker as *mut _ as isize));
     }
-    match worker {
-        Some(parent) => Ok(DesktopHost { parent, below: None }),
-        // Last resort (e.g. animations disabled on old builds): draw directly on Progman.
-        None => Ok(DesktopHost { parent: progman, below: None }),
-    }
+    // Last resort (e.g. animations disabled on old builds): draw directly on Progman.
+    Ok(worker.unwrap_or(progman))
 }
 
 unsafe extern "system" fn window_proc(
@@ -308,7 +296,7 @@ impl WallpaperWindow {
     pub fn new(monitor: &MonitorInfo) -> Result<Self, PlatformError> {
         init();
         register_class()?;
-        let host = find_desktop_host()?;
+        let parent = find_desktop_host()?;
         let hwnd = unsafe {
             CreateWindowExW(
                 WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
@@ -319,7 +307,7 @@ impl WallpaperWindow {
                 0,
                 1,
                 1,
-                Some(host.parent),
+                Some(parent),
                 None,
                 Some(GetModuleHandleW(None).unwrap_or_default().into()),
                 None,
@@ -328,43 +316,27 @@ impl WallpaperWindow {
         .map_err(|e| os_error("CreateWindowExW", e))?;
 
         let mut window = Self { hwnd: hwnd.0 as isize, width: 0, height: 0 };
-        window.place(monitor, host)?;
+        window.place(monitor, parent)?;
         unsafe {
             let _ = ShowWindow(hwnd, SW_SHOWNA);
         }
         Ok(window)
     }
 
-    /// Re-attaches the window to the shell and moves it onto `monitor`. Call after display
-    /// changes or an Explorer restart.
-    pub fn reposition(&mut self, monitor: &MonitorInfo) -> Result<(), PlatformError> {
-        let host = find_desktop_host()?;
-        unsafe {
-            if GetParent(self.hwnd()).ok() != Some(host.parent) {
-                SetParent(self.hwnd(), Some(host.parent)).map_err(|e| os_error("SetParent", e))?;
-            }
-        }
-        self.place(monitor, host)
-    }
-
-    fn place(&mut self, monitor: &MonitorInfo, host: DesktopHost) -> Result<(), PlatformError> {
+    fn place(&mut self, monitor: &MonitorInfo, parent: HWND) -> Result<(), PlatformError> {
         // Child coordinates are relative to the parent's client area, whose origin is the
         // top-left of the virtual desktop.
         let mut origin = POINT { x: monitor.x, y: monitor.y };
         unsafe {
-            let _ = windows::Win32::Graphics::Gdi::ScreenToClient(host.parent, &mut origin);
-            let (after, flags) = match host.below {
-                Some(sibling) => (Some(sibling), SWP_NOACTIVATE),
-                None => (None, SWP_NOACTIVATE | SWP_NOZORDER),
-            };
+            let _ = windows::Win32::Graphics::Gdi::ScreenToClient(parent, &mut origin);
             SetWindowPos(
                 self.hwnd(),
-                after,
+                None,
                 origin.x,
                 origin.y,
                 monitor.width as i32,
                 monitor.height as i32,
-                flags,
+                SWP_NOACTIVATE | SWP_NOZORDER,
             )
             .map_err(|e| os_error("SetWindowPos", e))?;
         }
@@ -655,7 +627,7 @@ impl OverlayWindow {
     pub fn new() -> Result<Self, PlatformError> {
         init();
         register_overlay_class()?;
-        let host = find_desktop_host()?;
+        let parent = find_desktop_host()?;
         let hwnd = unsafe {
             CreateWindowExW(
                 WS_EX_NOREDIRECTIONBITMAP | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
@@ -666,7 +638,7 @@ impl OverlayWindow {
                 0,
                 1,
                 1,
-                Some(host.parent),
+                Some(parent),
                 None,
                 Some(GetModuleHandleW(None).unwrap_or_default().into()),
                 None,
