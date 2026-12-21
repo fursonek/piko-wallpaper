@@ -134,10 +134,7 @@ impl Engine {
         let library = Library::new(paths::wallpapers_dir());
         crate::bundled::install_new(&data_dir, library.root());
 
-        let config = Config::load(&paths::config_file()).unwrap_or_else(|err| {
-            tracing::error!("config is invalid, using defaults: {err:#}");
-            Config::default()
-        });
+        let config = Config::load_or_default(&paths::config_file());
 
         let mut engine = Self {
             library,
@@ -829,16 +826,13 @@ impl Engine {
             }
             Request::GetConfig => Response::Config(Box::new(self.config.clone())),
             Request::SetConfig { config } => {
-                self.config = *config;
+                self.config = config.sanitized();
                 self.save_and_apply()?;
                 Response::Ok
             }
-            Request::UpdateSettings { general, mut playback } => {
-                // Never trust a client with values the players cannot take.
-                playback.volume =
-                    if playback.volume.is_finite() { playback.volume.clamp(0.0, 1.0) } else { 0.0 };
+            Request::UpdateSettings { general, playback } => {
                 self.config.general = general;
-                self.config.playback = playback;
+                self.config.playback = playback.sanitized();
                 self.save_and_apply()?;
                 Response::Ok
             }

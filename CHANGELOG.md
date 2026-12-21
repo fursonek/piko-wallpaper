@@ -12,6 +12,9 @@ format and the IPC protocol.
 - Importing a wallpaper folder no longer deletes the installed version first. An import
   that fails halfway leaves it as it was, and importing a folder out of the library itself
   does not wipe it.
+- A `config.toml` that cannot be read is kept as `config.invalid.toml` instead of being
+  overwritten with the defaults, and values out of range in a hand-edited file are
+  corrected.
 
 ## [0.4.0] - 2026-12-17
 

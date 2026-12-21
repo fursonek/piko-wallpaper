@@ -140,7 +140,7 @@ impl Property {
 
 /// `f64::clamp` that tolerates a declaration with `min > max`.
 fn clamp(value: f64, min: f64, max: f64) -> f64 {
-    if min <= max { value.clamp(min, max) } else { min }
+    if min <= max && !value.is_nan() { value.clamp(min, max) } else { min }
 }
 
 fn truncated(text: &str) -> String {

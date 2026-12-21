@@ -90,6 +90,24 @@ impl Default for Playback {
     }
 }
 
+impl Playback {
+    /// Brings values a client may have sent, or a hand-edited file may hold, back into range.
+    pub fn sanitized(mut self) -> Self {
+        self.volume = if self.volume.is_finite() { self.volume.clamp(0.0, 1.0) } else { 0.0 };
+        self.fps_limit = self.fps_limit.min(MAX_FPS);
+        // Zero would mean "no limit" further down, the opposite of what throttling is for.
+        self.throttled_fps = self.throttled_fps.clamp(1, MAX_FPS);
+        for app in &mut self.pause_for_apps {
+            *app = app.trim().to_owned();
+        }
+        self.pause_for_apps.retain(|app| !app.is_empty());
+        self
+    }
+}
+
+/// Highest frame rate that can be asked for.
+const MAX_FPS: u32 = 1000;
+
 /// Where the clock sits on the monitor.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 #[serde(rename_all = "kebab-case")]
@@ -252,7 +270,7 @@ fn clock_size<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<f32, 
 /// Parses `#rrggbb` (or `#rgb`) into red, green and blue.
 pub fn parse_color(text: &str) -> Option<[u8; 3]> {
     let hex = text.trim().strip_prefix('#')?;
-    if !hex.is_ascii() {
+    if !hex.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }
     let channel = |range: std::ops::Range<usize>| u8::from_str_radix(&hex[range], 16).ok();
@@ -327,15 +345,37 @@ impl Config {
     /// Loads the config, falling back to defaults when the file does not exist.
     pub fn load(path: &Path) -> anyhow::Result<Self> {
         match std::fs::read_to_string(path) {
-            Ok(text) => {
-                let mut config: Self = toml::from_str(&text)?;
-                config.clock = config.clock.sanitized();
-                config.rotation = config.rotation.sanitized();
-                Ok(config)
-            }
+            Ok(text) => Ok(toml::from_str::<Self>(&text)?.sanitized()),
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
             Err(err) => Err(err.into()),
         }
+    }
+
+    /// Loads the config or, when the file cannot be read as one, starts over with the
+    /// defaults. The unusable file is kept next to it as `config.invalid.toml`, because the
+    /// next save replaces it.
+    pub fn load_or_default(path: &Path) -> Self {
+        Self::load(path).unwrap_or_else(|err| {
+            let copy = path.with_extension("invalid.toml");
+            match std::fs::copy(path, &copy) {
+                Ok(_) => tracing::error!(
+                    "config is invalid, using defaults; the file is kept as {}: {err:#}",
+                    copy.display()
+                ),
+                Err(copy_err) => tracing::error!(
+                    "config is invalid, using defaults: {err:#} (and it cannot be kept: {copy_err})"
+                ),
+            }
+            Self::default()
+        })
+    }
+
+    /// Brings every value back into the range the engine can work with.
+    pub fn sanitized(mut self) -> Self {
+        self.playback = self.playback.sanitized();
+        self.clock = self.clock.sanitized();
+        self.rotation = self.rotation.sanitized();
+        self
     }
 
     /// Writes the config atomically (temp file + rename).
@@ -435,6 +475,31 @@ mod tests {
         assert_eq!(parse_color("#1e90ff"), Some([0x1e, 0x90, 0xff]));
         assert_eq!(parse_color("#fff"), Some([255, 255, 255]));
         assert_eq!(parse_color("#żółć"), None);
+        assert_eq!(parse_color("#+1+2+3"), None);
+    }
+
+    #[test]
+    fn playback_is_brought_back_into_range() {
+        let text = "[playback]\nvolume = nan\nthrottled_fps = 0\nfps_limit = 4000000000\n\
+                    pause_for_apps = [\" game.exe \", \"\"]";
+        let playback = toml::from_str::<Config>(text).unwrap().sanitized().playback;
+        assert_eq!((playback.volume, playback.throttled_fps, playback.fps_limit), (0.0, 1, 1000));
+        assert_eq!(playback.pause_for_apps, ["game.exe"]);
+        assert_eq!(Config::default().sanitized(), Config::default());
+    }
+
+    #[test]
+    fn a_broken_file_is_kept_when_starting_over() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("config.toml");
+        std::fs::write(&path, "[general\nlanguage = ").unwrap();
+
+        let config = Config::load_or_default(&path);
+        assert_eq!(config, Config::default());
+        config.save(&path).unwrap();
+        assert_eq!(Config::load(&path).unwrap(), config);
+        let kept = std::fs::read_to_string(tmp.path().join("config.invalid.toml")).unwrap();
+        assert_eq!(kept, "[general\nlanguage = ");
     }
 
     #[test]
