@@ -35,6 +35,23 @@ pub fn resolve(root: &Path, request_path: &str) -> Option<PathBuf> {
     (file.starts_with(&root) && file.is_file()).then_some(file)
 }
 
+/// The path of `entry`, a file named relative to the wallpaper, as it stands in an address.
+pub fn url_path(entry: &str) -> String {
+    let mut path = String::new();
+    for part in entry.split(['/', '\\']).filter(|part| !matches!(*part, "" | ".")) {
+        path.push('/');
+        for byte in part.bytes() {
+            match byte {
+                b'a'..=b'z' | b'A'..=b'Z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                    path.push(char::from(byte));
+                }
+                _ => path.push_str(&format!("%{byte:02X}")),
+            }
+        }
+    }
+    path
+}
+
 fn percent_decode(text: &str) -> Option<String> {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -52,8 +69,12 @@ fn percent_decode(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// The part of a file of `len` bytes that a `Range` header asks for, as first and last
-/// byte. Only a single range is understood; anything else means the whole file.
+/// The most that is sent for a range without an end. A media element asks for "everything from
+/// here" whenever it starts or seeks, and comes back for the rest once it needs it.
+const OPEN_RANGE: u64 = 4 << 20;
+
+/// The part of a file of `len` bytes to answer a `Range` header with, as first and last byte.
+/// Only a single range is understood; anything else means the whole file.
 pub fn byte_range(header: &str, len: u64) -> Option<(u64, u64)> {
     let spec = header.trim().strip_prefix("bytes=")?;
     let (first, last) = spec.split_once('-')?;
@@ -63,7 +84,10 @@ pub fn byte_range(header: &str, len: u64) -> Option<(u64, u64)> {
     let (first, last) = match (first.trim(), last.trim()) {
         // The last N bytes.
         ("", suffix) => (len.saturating_sub(suffix.parse().ok()?), len - 1),
-        (first, "") => (first.parse().ok()?, len - 1),
+        (first, "") => {
+            let first: u64 = first.parse().ok()?;
+            (first, first.saturating_add(OPEN_RANGE - 1).min(len - 1))
+        }
         (first, last) => (first.parse().ok()?, last.parse::<u64>().ok()?.min(len - 1)),
     };
     (first <= last && first < len).then_some((first, last))
@@ -140,6 +164,25 @@ mod tests {
     }
 
     #[test]
+    fn entry_files_are_found_by_their_address() {
+        assert_eq!(url_path("index.html"), "/index.html");
+        assert_eq!(url_path("./dist\\index.html"), "/dist/index.html");
+        assert_eq!(
+            url_path("100% zażółć #1.html"),
+            "/100%25%20za%C5%BC%C3%B3%C5%82%C4%87%20%231.html"
+        );
+
+        let root = std::env::temp_dir().join(format!("piko-web-entry-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("dist")).unwrap();
+        for name in ["100% #1.html", "dist/index.html"] {
+            std::fs::write(root.join(name), "").unwrap();
+            assert!(resolve(&root, &url_path(name)).is_some(), "{name}");
+        }
+        assert_eq!(resolve(&root, &url_path("../secret.txt")), None);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
     fn the_policy_opens_the_network_only_on_request() {
         let closed = content_security_policy(false);
         assert!(!closed.contains("https:") && !closed.contains("wss:"));
@@ -161,6 +204,12 @@ mod tests {
             assert_eq!(byte_range(bad, 1000), None, "{bad}");
         }
         assert_eq!(byte_range("bytes=0-", 0), None);
+        // A large file is handed out in parts.
+        let len = 3 * OPEN_RANGE;
+        assert_eq!(byte_range("bytes=0-", len), Some((0, OPEN_RANGE - 1)));
+        assert_eq!(byte_range("bytes=100-", len), Some((100, OPEN_RANGE + 99)));
+        assert_eq!(byte_range(&format!("bytes={}-", len - 1), len), Some((len - 1, len - 1)));
+        assert_eq!(byte_range("bytes=18446744073709551615-", len), None);
     }
 
     #[test]

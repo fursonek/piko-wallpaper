@@ -47,6 +47,10 @@ format and the IPC protocol.
   precision until, after a day and a half on a 240 Hz monitor, they stood still.
 - A web wallpaper can cancel an animation frame it requested while paused;
   `cancelAnimationFrame` had no effect on those.
+- A video inside a web wallpaper is read in parts. Every request for a piece of it used to
+  load the whole file into memory.
+- Web wallpapers whose entry file has a space, `#` or `%` in its name, or starts with
+  `./`, open.
 
 ## [0.4.0] - 2026-12-17
 

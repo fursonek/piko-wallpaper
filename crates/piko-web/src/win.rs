@@ -1,6 +1,8 @@
 //! The WebView2 backend, through `wry`.
 
 use std::borrow::Cow;
+use std::fs::File;
+use std::io::{self, Read, Seek, SeekFrom};
 
 use raw_window_handle::HasWindowHandle;
 use wry::dpi::{PhysicalPosition, PhysicalSize};
@@ -24,7 +26,7 @@ impl WebWallpaper {
     /// Opens the page inside `window`. Must be called on the thread that owns the window and
     /// pumps its messages.
     pub fn open(window: &impl HasWindowHandle, options: WebOptions) -> Result<Self, WebError> {
-        let entry = options.entry.replace('\\', "/");
+        let entry = serve::url_path(&options.entry);
         if serve::resolve(&options.root, &entry).is_none() {
             return Err(WebError::Entry(options.entry));
         }
@@ -37,7 +39,7 @@ impl WebWallpaper {
             .with_custom_protocol("piko".into(), move |_id, request| {
                 respond(&root, &policy, &request)
             })
-            .with_url(format!("piko://{HOST}/{entry}"))
+            .with_url(format!("piko://{HOST}{entry}"))
             .with_initialization_script(bridge::script(&options.properties))
             // The page stays where it is: no other site, no new windows, no downloads.
             .with_navigation_handler(move |url| url.starts_with(&origin) || url == "about:blank")
@@ -103,7 +105,8 @@ fn respond(
     let Some(file) = serve::resolve(root, request.uri().path()) else {
         return plain(StatusCode::NOT_FOUND);
     };
-    let Ok(bytes) = std::fs::read(&file) else {
+    let Ok((mut source, len)) = File::open(&file).and_then(|f| f.metadata().map(|m| (f, m.len())))
+    else {
         return plain(StatusCode::NOT_FOUND);
     };
     let response = Response::builder()
@@ -114,18 +117,31 @@ fn respond(
         .header(header::ACCEPT_RANGES, "bytes");
     // Media elements ask for parts of a file; without an answer to that they cannot seek,
     // and so cannot loop.
-    let len = bytes.len() as u64;
     let range = request
         .headers()
         .get(header::RANGE)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| serve::byte_range(value, len));
-    let built = match range {
-        Some((first, last)) => response
-            .status(StatusCode::PARTIAL_CONTENT)
-            .header(header::CONTENT_RANGE, format!("bytes {first}-{last}/{len}"))
-            .body(Cow::Owned(bytes[first as usize..=last as usize].to_vec())),
-        None => response.status(StatusCode::OK).body(Cow::Owned(bytes)),
+    let (response, start, count) = match range {
+        Some((first, last)) => (
+            response
+                .status(StatusCode::PARTIAL_CONTENT)
+                .header(header::CONTENT_RANGE, format!("bytes {first}-{last}/{len}")),
+            first,
+            last - first + 1,
+        ),
+        None => (response.status(StatusCode::OK), 0, len),
     };
-    built.unwrap_or_else(|_| plain(StatusCode::INTERNAL_SERVER_ERROR))
+    let Ok(bytes) = read_part(&mut source, start, count) else {
+        return plain(StatusCode::INTERNAL_SERVER_ERROR);
+    };
+    response.body(Cow::Owned(bytes)).unwrap_or_else(|_| plain(StatusCode::INTERNAL_SERVER_ERROR))
+}
+
+/// `count` bytes of `file` from `start` on.
+fn read_part(file: &mut File, start: u64, count: u64) -> io::Result<Vec<u8>> {
+    file.seek(SeekFrom::Start(start))?;
+    let mut bytes = vec![0; usize::try_from(count).map_err(io::Error::other)?];
+    file.read_exact(&mut bytes)?;
+    Ok(bytes)
 }
