@@ -22,10 +22,13 @@ const cargoArgs = ['build', '-p', 'piko-daemon', '-p', 'piko-cli'];
 if (!debug) cargoArgs.push('--release');
 execFileSync('cargo', cargoArgs, { cwd: repoRoot, stdio: 'inherit' });
 
+// Cargo builds into this directory when it is set. Copying from the usual one instead would
+// ship whatever was built there last.
+const target = process.env.CARGO_TARGET_DIR ?? 'target';
 const outDir = join(appDir, 'src-tauri', 'binaries');
 mkdirSync(outDir, { recursive: true });
 for (const name of ['piko-daemon', 'piko']) {
-  const from = join(repoRoot, 'target', profile, name + exe);
+  const from = resolve(repoRoot, target, profile, name + exe);
   const to = join(outDir, `${name}-${triple}${exe}`);
   copyFileSync(from, to);
   console.log(`sidecar: ${to}`);
