@@ -94,9 +94,11 @@ on `piko-ipc`, and only the daemon depends on the platform, render and video cra
 
 ## Commits and pull requests
 
-- Use [Conventional Commits](https://www.conventionalcommits.org): `feat(cli): add toggle`,
-  `fix(render): handle device loss`. Use the crate name without `piko-` as the scope, or
-  `ui`, `spec`, `ci`, `docs`.
+- Write the commit title as a short imperative sentence that says what changes for whoever
+  reads the history: "Keep an unreadable config instead of overwriting it". No prefix or
+  scope. Put the reason in the body when the title does not make it obvious.
+- One change per commit, and every commit builds.
+- Add a line to "Unreleased" in [CHANGELOG.md](CHANGELOG.md) for anything a user would notice.
 - Keep pull requests focused on one change. Describe what changed, why, and how you tested it
   (Windows build, GPU and monitor setup when relevant).
 - Make sure fmt, clippy and tests pass locally; CI runs the same checks.

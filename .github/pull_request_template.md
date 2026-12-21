@@ -12,4 +12,4 @@
 - [ ] New logic has tests
 - [ ] No extra work while the wallpaper is idle or hidden (or the impact is explained above)
 - [ ] Format or IPC changes have an accepted RFC and update `spec/` / `PROTOCOL_VERSION`
-- [ ] The commit title follows Conventional Commits (`feat(cli): ...`)
+- [ ] Changes a user would notice are listed under "Unreleased" in `CHANGELOG.md`
