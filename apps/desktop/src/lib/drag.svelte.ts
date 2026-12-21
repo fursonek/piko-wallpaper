@@ -45,6 +45,7 @@ export function startDrag(event: PointerEvent, entry: WallpaperEntry) {
   const finish = (drop: boolean) => {
     window.removeEventListener('pointermove', move);
     window.removeEventListener('pointerup', up);
+    window.removeEventListener('pointercancel', cancel);
     window.removeEventListener('keydown', key, true);
     if (drag.entry) {
       justDragged = true;
@@ -55,6 +56,7 @@ export function startDrag(event: PointerEvent, entry: WallpaperEntry) {
     drag.over = null;
   };
   const up = () => finish(true);
+  const cancel = () => finish(false);
   const key = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.stopPropagation();
@@ -64,5 +66,6 @@ export function startDrag(event: PointerEvent, entry: WallpaperEntry) {
 
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', cancel);
   window.addEventListener('keydown', key, true);
 }
