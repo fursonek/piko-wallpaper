@@ -78,7 +78,8 @@
 
 {#snippet swatches(label: string, value: string, change: (value: string) => void, same: boolean)}
   {const preset = $derived(COLORS.includes(value.toLowerCase()))}
-  <div class="flex items-center gap-1.5" role="radiogroup" aria-label={label}>
+  <!-- One more swatch has to fit into the same width. -->
+  <div class="flex items-center {same ? 'gap-1' : 'gap-1.5'}" role="radiogroup" aria-label={label}>
     {#if same}
       <button
         type="button"
