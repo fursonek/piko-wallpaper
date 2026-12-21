@@ -2821,6 +2821,7 @@ dependencies = [
  "tauri-plugin-updater",
  "toml",
  "ureq",
+ "windows-registry",
 ]
 
 [[package]]

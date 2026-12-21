@@ -5,6 +5,7 @@
 //! wallpapers can be brought into the library; scene, web and application wallpapers use
 //! Wallpaper Engine's own formats and are counted but not offered.
 
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
@@ -28,16 +29,29 @@ struct Project {
     tags: Vec<String>,
 }
 
-/// Steam library folders: the default install locations plus every library listed in
+/// Where Steam says it is installed, which it can be on any drive.
+#[cfg(windows)]
+fn steam_install() -> Option<PathBuf> {
+    let key = windows_registry::CURRENT_USER.open(r"Software\Valve\Steam").ok()?;
+    // Written with forward slashes.
+    Some(PathBuf::from(key.get_string("SteamPath").ok()?.replace('/', "\\")))
+}
+
+#[cfg(not(windows))]
+fn steam_install() -> Option<PathBuf> {
+    None
+}
+
+/// Steam library folders: where Steam is installed plus every library listed in
 /// `libraryfolders.vdf`.
 fn steam_libraries() -> Vec<PathBuf> {
-    let mut roots: Vec<PathBuf> = ["ProgramFiles(x86)", "ProgramFiles"]
+    let usual = ["ProgramFiles(x86)", "ProgramFiles"]
         .iter()
         .filter_map(std::env::var_os)
-        .map(|dir| PathBuf::from(dir).join("Steam"))
-        .collect();
+        .map(|dir| PathBuf::from(dir).join("Steam"));
+    let roots: Vec<PathBuf> = usual.chain(steam_install()).collect();
     let mut libraries = roots.clone();
-    for root in roots.drain(..) {
+    for root in roots {
         let Ok(text) = std::fs::read_to_string(root.join("steamapps").join("libraryfolders.vdf"))
         else {
             continue;
@@ -52,9 +66,16 @@ fn steam_libraries() -> Vec<PathBuf> {
             }
         }
     }
-    libraries.sort();
-    libraries.dedup();
-    libraries
+    distinct(libraries)
+}
+
+/// The folders that exist, each once: the same one is often spelled in several ways.
+fn distinct(folders: Vec<PathBuf>) -> Vec<PathBuf> {
+    let mut seen = HashSet::new();
+    folders
+        .into_iter()
+        .filter(|folder| folder.canonicalize().is_ok_and(|real| seen.insert(real)))
+        .collect()
 }
 
 /// Folders that hold one wallpaper per subfolder. `PIKO_WE_CONTENT_DIR` replaces the search
@@ -161,4 +182,18 @@ pub fn search(text: &str, cursor: Option<&str>) -> Page {
     let end = (start + PAGE_SIZE).min(items.len());
     let next = (end < items.len()).then(|| end.to_string());
     Page { items: items.drain(start..end).collect(), next, unsupported }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_folder_spelled_in_several_ways_counts_once() {
+        let dir = std::env::temp_dir().join(format!("piko-steam-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("steamapps")).unwrap();
+        let folders = vec![dir.clone(), dir.join("steamapps").join(".."), dir.join("missing")];
+        assert_eq!(distinct(folders), [dir.as_path()]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }

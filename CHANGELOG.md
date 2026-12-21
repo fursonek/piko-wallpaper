@@ -56,6 +56,8 @@ format and the IPC protocol.
   `./`, open.
 - Photos taken with the camera turned are shown upright. The rotation stored in the file
   was ignored.
+- Discover finds Wallpaper Engine's wallpapers when Steam is installed outside Program
+  Files.
 
 ## [0.4.0] - 2026-12-17
 

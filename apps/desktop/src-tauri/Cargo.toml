@@ -37,6 +37,9 @@ anyhow = "1"
 ureq = { version = "3", default-features = false, features = ["native-tls", "gzip", "json"] }
 tauri-plugin-updater = "2"
 
+[target.'cfg(windows)'.dependencies]
+windows-registry = "0.6"
+
 [lints.clippy]
 all = { level = "warn", priority = -1 }
 
