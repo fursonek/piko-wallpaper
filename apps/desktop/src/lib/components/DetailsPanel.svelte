@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { Check, ChevronDown, LoaderCircle, Trash2, X } from '@lucide/svelte';
+  import { Check, ChevronDown, ExternalLink, LoaderCircle, Trash2, X } from '@lucide/svelte';
   import { backOut } from 'svelte/easing';
   import { fade, fly } from 'svelte/transition';
   import { duration } from '../theme.svelte';
+  import { api, errorMessage } from '../api';
   import { app } from '../app.svelte';
   import { displayColor, displayNumber } from '../displays';
   import { t } from '../i18n.svelte';
+  import { toast } from '../toasts.svelte';
   import type { WallpaperEntry } from '../types';
   import Preview from './Preview.svelte';
   import PropertyControls from './PropertyControls.svelte';
@@ -24,6 +26,9 @@
       ? app.monitors.length > 0 && activeOn.length === app.monitors.length
       : activeOn.some((mon) => mon.id === app.targetMonitor),
   );
+
+  // Wallpapers added from Discover have the page they come from for a description.
+  const page = $derived(m.description && /^https:\/\/\S+$/.test(m.description) ? URL.parse(m.description) : null);
 
   // Reset transient state when another wallpaper is selected.
   $effect(() => {
@@ -99,9 +104,21 @@
             {t('details.active', { target: activeOn.length === app.monitors.length ? t('monitors.all') : activeOn.map((x) => x.name).join(', ') })}
           </p>
         {/if}
-        <p class="mt-3 text-[13px] leading-relaxed {m.description ? 'text-muted' : 'text-faint'}">
-          {m.description ?? t('details.noDescription')}
-        </p>
+        {#if page}
+          <button
+            type="button"
+            class="mt-3 inline-flex max-w-full items-center gap-1.5 text-[13px] text-accent-fg hover:underline"
+            title={page.href}
+            onclick={() => api.openExternal(page.href).catch((error) => toast('error', errorMessage(error)))}
+          >
+            <span class="truncate">{page.hostname.replace(/^www\./, '')}</span>
+            <ExternalLink size={13} class="shrink-0" />
+          </button>
+        {:else}
+          <p class="mt-3 text-[13px] leading-relaxed {m.description ? 'text-muted' : 'text-faint'}">
+            {m.description ?? t('details.noDescription')}
+          </p>
+        {/if}
       </div>
 
       {#if (m.type === 'shader' || m.type === 'web') && app.config}
