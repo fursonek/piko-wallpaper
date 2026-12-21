@@ -53,7 +53,7 @@ enum Content {
     /// Image, laid out once and left to the compositor; only kept alive.
     Picture { _picture: Picture },
     /// Video, decoded and presented by its own thread; we only tell it to play or pause.
-    Video { player: VideoPlayer, playing: bool },
+    Video { player: VideoPlayer, playing: bool, fps_limit: u32 },
     /// A page in a webview, which draws itself; we tell it to pause and what it may hear.
     Web { view: WebWallpaper, playing: bool, audio_due: Instant },
     /// A video or shader that was paused for a while and gave back what it held; the window
@@ -769,7 +769,7 @@ impl Engine {
                     ..Default::default()
                 };
                 let player = VideoPlayer::open(window.raw_handle(), &path, options)?;
-                Content::Video { player, playing: true }
+                Content::Video { player, playing: true, fps_limit: options.fps_limit }
             }
             WallpaperKind::Web => {
                 let options = WebOptions {
@@ -821,7 +821,7 @@ impl Engine {
                 Content::Render(surface) => surface,
                 // Stay on screen by themselves.
                 Content::Picture { .. } | Content::Resting { .. } => continue,
-                Content::Video { player, playing: was_playing } => {
+                Content::Video { player, playing: was_playing, fps_limit } => {
                     // The player paces itself; just keep it in step with the playback state.
                     if *was_playing != playing {
                         let result = if playing { player.play() } else { player.pause() };
@@ -829,6 +829,10 @@ impl Engine {
                             tracing::warn!("{}: video player: {err}", slot.monitor.id);
                         }
                         *was_playing = playing;
+                    }
+                    if playing && *fps_limit != slot.fps_cap {
+                        player.set_fps_limit(slot.fps_cap);
+                        *fps_limit = slot.fps_cap;
                     }
                     // Woken from rest: the still goes once the video is on screen.
                     if active.still.is_some() {

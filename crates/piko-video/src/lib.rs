@@ -230,6 +230,11 @@ impl VideoPlayer {
         self.inner.set_fit(fit);
     }
 
+    /// Changes [`VideoOptions::fps_limit`]; `0` lifts the limit.
+    pub fn set_fps_limit(&self, fps: u32) {
+        self.inner.set_fps_limit(fps);
+    }
+
     /// Tells the player that the window's client area is now `width` × `height` pixels.
     /// The current frame is redrawn at the new size, also while paused.
     pub fn resize(&self, width: u32, height: u32) {

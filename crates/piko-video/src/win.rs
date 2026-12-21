@@ -151,6 +151,10 @@ impl Player {
         let _ = self.source.send(Msg::Fit(self.id, fit));
     }
 
+    pub(crate) fn set_fps_limit(&self, fps: u32) {
+        let _ = self.source.send(Msg::FpsLimit(self.id, fps));
+    }
+
     pub(crate) fn resize(&self, width: u32, height: u32) {
         let _ = self.source.send(Msg::Resize(self.id, width, height));
     }
@@ -390,6 +394,7 @@ enum Msg {
     Pause(u64),
     Volume(f32),
     Fit(u64, FitMode),
+    FpsLimit(u64, u32),
     Resize(u64, u32, u32),
     Snapshot(u64, SyncSender<Result<Vec<u8>, VideoError>>),
     Engine {
@@ -1126,6 +1131,12 @@ impl Renderer {
                     self.outputs[index].fit = fit;
                     self.outputs[index].needs_redraw = true;
                     self.size_buffers(index);
+                }
+            }
+            Msg::FpsLimit(id, fps) => {
+                if let Some(output) = self.outputs.iter_mut().find(|o| o.id == id) {
+                    output.fps_limit = fps;
+                    output.next_due = None;
                 }
             }
             Msg::Resize(id, width, height) => self.resize(id, width, height),

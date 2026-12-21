@@ -33,6 +33,10 @@ impl Player {
         match *self {}
     }
 
+    pub(crate) fn set_fps_limit(&self, _fps: u32) {
+        match *self {}
+    }
+
     pub(crate) fn resize(&self, _width: u32, _height: u32) {
         match *self {}
     }

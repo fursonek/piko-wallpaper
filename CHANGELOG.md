@@ -38,6 +38,9 @@ format and the IPC protocol.
 - Double-clicking a result in Discover puts it on the desktop once it is downloaded,
   instead of only adding it to the library.
 - Settings changed with `piko` while the app is open show up in it when it is focused.
+- Videos follow the reduced frame rate of the "Throttle" rules, and a new frame rate
+  limit, while they play. Both only reached shaders; a video kept the limit it was started
+  with.
 
 ## [0.4.0] - 2026-12-17
 
