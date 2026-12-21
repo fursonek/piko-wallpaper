@@ -19,11 +19,13 @@ pub struct Command {
 }
 
 fn main() -> anyhow::Result<()> {
-    init_logging();
+    // Asked before the log is opened: a new log takes the place of the old one, and that one
+    // belongs to the daemon that is running.
     if piko_ipc::Client::connect().is_ok() {
-        tracing::warn!("another Piko Wallpaper daemon is already running; exiting");
+        eprintln!("another Piko Wallpaper daemon is already running");
         return Ok(());
     }
+    init_logging();
 
     piko_platform::init();
     let waker = Waker::for_current_thread();
@@ -46,8 +48,11 @@ fn main() -> anyhow::Result<()> {
         }
     })?;
 
-    let result = engine::Engine::new()?.run(inbox);
-    tracing::info!("daemon stopped");
+    let result = engine::Engine::new().and_then(|engine| engine.run(inbox));
+    match &result {
+        Ok(()) => tracing::info!("daemon stopped"),
+        Err(err) => tracing::error!("daemon stopped: {err:#}"),
+    }
     result
 }
 
@@ -56,14 +61,25 @@ fn init_logging() {
     let level = filter.parse().unwrap_or(tracing::Level::INFO);
     let builder = tracing_subscriber::fmt().with_max_level(level).with_ansi(false);
 
-    // Release builds have no console: log to a file that is truncated on every start.
-    let log_dir = piko_core::paths::log_dir();
-    let file = std::fs::create_dir_all(&log_dir)
-        .and_then(|()| std::fs::File::create(log_dir.join("daemon.log")));
+    // Release builds have no console: log to a file. The one of the previous run is kept, so
+    // what led to a crash can still be read after the engine was started again.
+    let file = if cfg!(debug_assertions) { None } else { open_log().ok() };
     match file {
-        Ok(file) if !cfg!(debug_assertions) => {
-            builder.with_writer(std::sync::Mutex::new(file)).init()
-        }
-        _ => builder.with_writer(std::io::stderr).init(),
+        Some(file) => builder.with_writer(std::sync::Mutex::new(file)).init(),
+        None => builder.with_writer(std::io::stderr).init(),
     }
+
+    let default_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(move |info| {
+        tracing::error!("{info}");
+        default_hook(info);
+    }));
+}
+
+fn open_log() -> std::io::Result<std::fs::File> {
+    let dir = piko_core::paths::log_dir();
+    std::fs::create_dir_all(&dir)?;
+    let log = dir.join("daemon.log");
+    let _ = std::fs::rename(&log, dir.join("daemon.previous.log"));
+    std::fs::File::create(log)
 }

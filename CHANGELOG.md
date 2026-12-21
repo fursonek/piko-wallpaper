@@ -15,6 +15,9 @@ format and the IPC protocol.
 - A `config.toml` that cannot be read is kept as `config.invalid.toml` instead of being
   overwritten with the defaults, and values out of range in a hand-edited file are
   corrected.
+- Starting the engine a second time no longer empties the log of the one that is running.
+  The log of the previous run is kept as `daemon.previous.log`, and crashes are written to
+  the log.
 
 ## [0.4.0] - 2026-12-17
 
