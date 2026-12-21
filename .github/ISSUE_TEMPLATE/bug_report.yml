@@ -51,5 +51,5 @@ body:
     id: logs
     attributes:
       label: Logs
-      description: Relevant lines from the log directory (`<data dir>/logs`). Remove anything private.
+      description: Relevant lines from `%APPDATA%\piko\PikoWallpaper\data\logs\daemon.log`. Remove anything private, such as file names.
       render: text

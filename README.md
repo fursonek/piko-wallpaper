@@ -368,6 +368,13 @@ Add `--json` to any command to get the engine's raw responses, one JSON object p
 codes are `0` for success, `1` for an error, `2` for bad usage and `3` when the engine isn't
 running.
 
+### When something goes wrong
+
+If a monitor stays empty, the app and `piko status` say why. The engine also writes a log to
+`%APPDATA%\piko\PikoWallpaper\data\logs\daemon.log`, which is the most useful thing to attach
+to a [bug report](https://github.com/fursonek/piko-wallpaper/issues/new/choose). The settings
+are in `config.toml` one folder up. You can edit it by hand while the engine isn't running.
+
 ## Make your own wallpaper
 
 A shader wallpaper is a single WGSL file with a `piko_main` function:
