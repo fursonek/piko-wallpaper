@@ -9,8 +9,8 @@ format and the IPC protocol.
 
 ### Added
 
-- `piko status` says why a monitor has no wallpaper when the one it was given cannot be
-  shown.
+- The app and `piko status` say why a monitor has no wallpaper when the one it was given
+  cannot be shown.
 
 ### Fixed
 

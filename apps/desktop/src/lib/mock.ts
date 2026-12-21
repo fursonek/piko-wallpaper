@@ -128,6 +128,7 @@ let paused = false;
 //   ?daemon=stopped  engine not running, "Start engine" starts it
 //   ?daemon=missing  engine not running and cannot be started
 //   ?library=empty   no wallpapers installed
+//   ?broken=1        the second display cannot show its wallpaper
 const params = new URLSearchParams(location.search);
 const daemonParam = params.get('daemon');
 const connected = daemonParam !== 'stopped' && daemonParam !== 'missing';
@@ -145,12 +146,14 @@ function status(): Status {
     protocol: PROTOCOL_VERSION,
     paused,
     monitors: monitors.map((m, i) => {
-      const wallpaper = monitorWallpaper(m.id);
+      const broken = i === 1 && params.has('broken');
+      const wallpaper = broken ? null : monitorWallpaper(m.id);
       return {
         ...m,
         wallpaper,
         fit: (config.monitors[m.id] ?? config.monitors[ALL_MONITORS])?.fit ?? 'cover',
         state: !wallpaper ? 'idle' : paused ? 'paused' : i === 1 ? 'throttled' : 'running',
+        ...(broken ? { error: 'unsupported video format or codec (HRESULT 0xC00D36C4)' } : {}),
       };
     }),
   };

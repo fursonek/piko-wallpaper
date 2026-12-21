@@ -27,6 +27,8 @@ const SAVE_DEBOUNCE_MS = 400;
 const CLOCK_DEBOUNCE_MS = 120;
 /** The same for the wallpaper while its properties are dragged. */
 const PROPERTY_DEBOUNCE_MS = 80;
+/** The engine keeps trying a wallpaper that fails; the same error is not reported each time. */
+const REPEAT_ERROR_MS = 120_000;
 
 class AppState {
   connection = $state<Connection>('connecting');
@@ -52,6 +54,8 @@ class AppState {
   #timer: ReturnType<typeof setInterval> | null = null;
   #polling = false;
   #warnedProtocol = false;
+  /** What was last said about a monitor's wallpaper not being shown, by monitor id. */
+  #reported = new Map<string, { error: string; at: number }>();
   /** Last configuration the engine accepted, for rollback. */
   #savedConfig: Config | null = null;
   #saveTimer: ReturnType<typeof setTimeout> | null = null;
@@ -101,6 +105,7 @@ class AppState {
       if (this.targetMonitor && !status.monitors.some((m) => m.id === this.targetMonitor)) {
         this.targetMonitor = null;
       }
+      this.#reportFailures(status);
       return true;
     } catch (error) {
       if (this.connection !== 'starting') this.connection = 'disconnected';
@@ -108,6 +113,24 @@ class AppState {
       return false;
     } finally {
       this.#polling = false;
+    }
+  }
+
+  /** Says once why a monitor stays empty although it was given a wallpaper. */
+  #reportFailures(status: Status) {
+    const now = Date.now();
+    const failed = new Map<string, string[]>();
+    for (const { id, error } of status.monitors) {
+      if (!error) continue;
+      const last = this.#reported.get(id);
+      if (last?.error === error && now - last.at < REPEAT_ERROR_MS) continue;
+      this.#reported.set(id, { error, at: now });
+      failed.set(error, [...(failed.get(error) ?? []), id]);
+    }
+    for (const [error, ids] of failed) {
+      const target =
+        ids.length === status.monitors.length ? t('monitors.all') : ids.map((id) => this.monitorLabel(id)).join(', ');
+      toast('error', t('monitors.failed', { target, error }));
     }
   }
 
@@ -183,6 +206,7 @@ class AppState {
   }
 
   async setWallpaper(entry: WallpaperEntry, monitor: string | null = this.targetMonitor) {
+    this.#reported.clear();
     try {
       await api.setWallpaper(entry.manifest.id, monitor);
       toast('success', t('details.setDone', { name: entry.manifest.name, target: this.monitorLabel(monitor) }));

@@ -30,6 +30,7 @@ const en = {
   'state.throttled': 'Throttled',
   'state.paused': 'Paused',
   'state.idle': 'No wallpaper',
+  'state.failed': 'Could not be shown',
 
   'monitors.title': 'Displays',
   'monitors.all': 'All displays',
@@ -41,6 +42,7 @@ const en = {
   'monitors.none': 'No displays reported by the engine.',
   'monitors.select': 'Target {name}',
   'monitors.empty': 'Empty',
+  'monitors.failed': '{target}: the wallpaper could not be shown. {error}',
 
   'kind.all': 'All',
   'kind.image': 'Image',
@@ -344,6 +346,7 @@ const pl: Dict = {
   'state.throttled': 'Ograniczona',
   'state.paused': 'Wstrzymana',
   'state.idle': 'Brak tapety',
+  'state.failed': 'Nie udało się pokazać',
 
   'monitors.title': 'Ekrany',
   'monitors.all': 'Wszystkie ekrany',
@@ -355,6 +358,7 @@ const pl: Dict = {
   'monitors.none': 'Silnik nie zgłosił żadnych ekranów.',
   'monitors.select': 'Wybierz {name}',
   'monitors.empty': 'Pusty',
+  'monitors.failed': '{target}: nie udało się pokazać tapety. {error}',
 
   'kind.all': 'Wszystkie',
   'kind.image': 'Obraz',

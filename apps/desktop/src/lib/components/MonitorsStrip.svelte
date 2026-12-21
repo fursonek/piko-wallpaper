@@ -4,7 +4,7 @@
   stage, to go back to all displays) and takes a wallpaper dragged onto it.
 -->
 <script lang="ts">
-  import { ChevronDown, MonitorOff, Pause } from '@lucide/svelte';
+  import { ChevronDown, MonitorOff, Pause, TriangleAlert } from '@lucide/svelte';
   import { fade } from 'svelte/transition';
   import { duration } from '../theme.svelte';
   import { app } from '../app.svelte';
@@ -43,10 +43,10 @@
   });
 
   const target = $derived(app.monitors.find((m) => m.id === app.targetMonitor) ?? null);
-  const targetWallpapers = $derived(
-    (target ? [target] : app.monitors).map((m) => m.wallpaper).filter((w): w is string => !!w),
+  // One that could not be shown is still assigned, and may be tried again.
+  const canClear = $derived(
+    app.connection === 'connected' && (target ? [target] : app.monitors).some((m) => m.wallpaper || m.error),
   );
-  const canClear = $derived(app.connection === 'connected' && targetWallpapers.length > 0);
 
   const fitOptions = $derived<{ value: string; label: string }[]>([
     { value: 'cover', label: t('fit.cover') },
@@ -110,7 +110,7 @@
             style:width="{item.width}px"
             style:height="{item.height}px"
             aria-pressed={selected}
-            aria-label="{t('monitors.select', { name: monitor.name })}, {t(`state.${monitor.state}`)}"
+            aria-label="{t('monitors.select', { name: monitor.name })}, {monitor.error ? t('state.failed') : t(`state.${monitor.state}`)}"
             title="{monitor.name}, {monitor.width}×{monitor.height}, {monitor.refresh_hz} Hz"
             onclick={() => select(monitor.id)}
           >
@@ -126,6 +126,8 @@
             <span class="display-chip absolute top-1 left-1 shadow-[0_2px_6px_rgb(0_0_0/0.4)]" style:--chip={displayColor(number)}>{number}</span>
             {#if monitor.state === 'paused' && entry}
               <span class="absolute right-1 bottom-1 flex h-[1.1rem] w-[1.1rem] items-center justify-center rounded-[5px] bg-black/55 text-white backdrop-blur-sm" title={t('state.paused')}><Pause size={9} fill="currentColor" /></span>
+            {:else if monitor.error}
+              <span class="absolute inset-0 flex items-center justify-center text-warning" title={monitor.error}><TriangleAlert size={18} /></span>
             {/if}
           </button>
         {/each}
@@ -141,10 +143,17 @@
         <p class="mt-1 text-[12px] text-muted">
           {target.width} × {target.height}, {target.refresh_hz} Hz, {Math.round(target.scale * 100)}%{target.primary ? `, ${t('monitors.primary').toLowerCase()}` : ''}
         </p>
-        <p class="mt-2 truncate text-[12.5px]">
-          <span class="text-muted">{t(`state.${target.state}`)}:</span>
-          {summary([target])}
-        </p>
+        {#if target.error}
+          <p class="mt-2 truncate text-[12.5px]" title={target.error}>
+            <span class="text-warning">{t('state.failed')}:</span>
+            {target.error}
+          </p>
+        {:else}
+          <p class="mt-2 truncate text-[12.5px]">
+            <span class="text-muted">{t(`state.${target.state}`)}:</span>
+            {summary([target])}
+          </p>
+        {/if}
       {:else}
         <p class="mt-1 text-[12px] text-muted">{app.monitors.map((m) => `${m.width} × ${m.height}`).join(', ')}</p>
         {#if app.monitors.some((m) => m.wallpaper)}

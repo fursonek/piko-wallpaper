@@ -211,6 +211,8 @@ export interface MonitorStatus {
   /** How wallpapers are fitted on this monitor. */
   fit: FitMode;
   state: PlaybackState;
+  /** Why nothing is shown, when the wallpaper this monitor was given cannot be. */
+  error?: string;
 }
 
 export interface Status {
