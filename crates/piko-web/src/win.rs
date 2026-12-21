@@ -8,8 +8,8 @@ use raw_window_handle::HasWindowHandle;
 use wry::dpi::{PhysicalPosition, PhysicalSize};
 use wry::http::{Request, Response, StatusCode, header};
 use wry::{
-    BackgroundThrottlingPolicy, NewWindowResponse, PermissionResponse, Rect, WebContext, WebView,
-    WebViewBuilder, WebViewBuilderExtWindows,
+    BackgroundThrottlingPolicy, MemoryUsageLevel, NewWindowResponse, PermissionResponse, Rect,
+    WebContext, WebView, WebViewBuilder, WebViewBuilderExtWindows, WebViewExtWindows,
 };
 
 use crate::serve::{self, HOST};
@@ -74,6 +74,15 @@ impl WebWallpaper {
     /// Pauses or resumes the page. Paused, it keeps its last picture.
     pub fn set_playing(&self, playing: bool) {
         self.run(&bridge::set_paused(!playing));
+    }
+
+    /// Tells the webview that the page will stay paused for a while (or no longer), so it can
+    /// give back memory it does not need for that.
+    pub fn set_resting(&self, resting: bool) {
+        let level = if resting { MemoryUsageLevel::Low } else { MemoryUsageLevel::Normal };
+        if let Err(err) = self.view.set_memory_usage_level(level) {
+            tracing::debug!("web wallpaper: {err}");
+        }
     }
 
     /// Hands new property values to the page.

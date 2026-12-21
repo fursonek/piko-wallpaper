@@ -16,6 +16,8 @@ format and the IPC protocol.
 
 - GLSL files (`.glsl`, `.frag`) are refused when they are added, with a message that says
   why. They were accepted before, but only WGSL shaders can be shown.
+- A web wallpaper that stays paused for more than ten seconds gives back memory it does
+  not need while it waits, and the engine stops listening to the sound output for it.
 
 ### Fixed
 

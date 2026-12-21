@@ -60,7 +60,7 @@ enum Content {
     /// Video, decoded and presented by its own thread; we only tell it to play or pause.
     Video { player: VideoPlayer, playing: bool, fps_limit: u32 },
     /// A page in a webview, which draws itself; we tell it to pause and what it may hear.
-    Web { view: WebWallpaper, playing: bool, audio_due: Instant },
+    Web { view: WebWallpaper, playing: bool, resting: bool, audio_due: Instant },
     /// A video or shader that was paused for a while and gave back what it held; the window
     /// shows a still of its last frame. A video goes on from `position`.
     Resting { position: Duration },
@@ -475,18 +475,23 @@ impl Engine {
     fn rest_and_wake(&mut self, now: Instant) {
         let mut changed = false;
         for index in 0..self.slots.len() {
-            let slot = &self.slots[index];
-            let Some(active) = &slot.active else { continue };
+            let slot = &mut self.slots[index];
+            let Some(active) = &mut slot.active else { continue };
             let paused = slot.state == PlaybackState::Paused;
-            match &active.content {
+            let rests = active.paused_since.is_some_and(|since| now - since >= REST_AFTER);
+            match &mut active.content {
                 Content::Resting { .. } if !paused => {
                     self.wake(index);
                     changed = true;
                 }
-                Content::Video { .. } | Content::Render(_)
-                    if active.paused_since.is_some_and(|since| now - since >= REST_AFTER) =>
-                {
+                Content::Video { .. } | Content::Render(_) if rests => {
                     changed |= self.rest(index, now);
+                }
+                // A page cannot be closed and opened again where it was, so it stays.
+                Content::Web { view, resting, .. } if *resting != rests => {
+                    view.set_resting(rests);
+                    *resting = rests;
+                    changed = true;
                 }
                 _ => {}
             }
@@ -717,11 +722,13 @@ impl Engine {
             self.gpu = None;
         }
         // The same for the audio capture: it runs only while someone awake listens.
-        let listening = self.slots.iter().any(|s| {
-            s.active
-                .as_ref()
-                .is_some_and(|a| a.hears && !matches!(a.content, Content::Resting { .. }))
-        });
+        let rests = |content: &Content| {
+            matches!(content, Content::Resting { .. } | Content::Web { resting: true, .. })
+        };
+        let listening = self
+            .slots
+            .iter()
+            .any(|s| s.active.as_ref().is_some_and(|a| a.hears && !rests(&a.content)));
         if !listening {
             self.audio = None;
         } else if self.audio.is_none() {
@@ -817,7 +824,7 @@ impl Engine {
                     properties: web_properties(entry, self.config.properties.get(entry.id())),
                 };
                 let view = WebWallpaper::open(&**window, options)?;
-                Content::Web { view, playing: true, audio_due: Instant::now() }
+                Content::Web { view, playing: true, resting: false, audio_due: Instant::now() }
             }
             WallpaperKind::Image => {
                 let pixels = piko_render::fit_image(&path, fit, (width, height))?;
@@ -883,7 +890,7 @@ impl Engine {
                     }
                     continue;
                 }
-                Content::Web { view, playing: was_playing, audio_due } => {
+                Content::Web { view, playing: was_playing, audio_due, .. } => {
                     if *was_playing != playing {
                         view.set_playing(playing);
                         *was_playing = playing;
