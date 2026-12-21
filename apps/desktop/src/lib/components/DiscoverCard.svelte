@@ -35,7 +35,9 @@
     frame.style.setProperty('--my', `${event.clientY - rect.top}px`);
   }
 
-  function primary() {
+  function primary(event: MouseEvent) {
+    // The second click of a double-click belongs to it.
+    if (event.detail > 1) return;
     if (installed) discover.reveal(item);
     else void discover.add(item);
   }
@@ -60,7 +62,7 @@
       type="button"
       class="absolute inset-0 cursor-default outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-inset"
       aria-label={installed ? t('discover.showInLibrary') : t('discover.add')}
-      disabled={!!download}
+      aria-disabled={!!download}
       onclick={primary}
       ondblclick={() => discover.add(item, item.default_variant, true)}
     >

@@ -30,6 +30,8 @@ format and the IPC protocol.
 - A video that cannot be played is also taken off monitors plugged in later.
 - The settings of a web wallpaper are shown in the app, text ones included. They could
   only be changed with `piko property`.
+- Double-clicking a result in Discover puts it on the desktop once it is downloaded,
+  instead of only adding it to the library.
 
 ## [0.4.0] - 2026-12-17
 

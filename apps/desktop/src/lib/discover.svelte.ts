@@ -51,6 +51,8 @@ function store(key: string, value: string | null) {
 export interface Download {
   /** `0..=1`, or `null` while the size is unknown. */
   fraction: number | null;
+  /** Put it on the desktop once it is there. */
+  show: boolean;
 }
 
 class DiscoverState {
@@ -81,7 +83,8 @@ class DiscoverState {
     if (this.#listening) return;
     this.#listening = true;
     onDownloadProgress(({ id, received, total }) => {
-      if (id in this.downloads) this.downloads[id] = { fraction: total ? Math.min(1, received / total) : null };
+      const download = this.downloads[id];
+      if (download) download.fraction = total ? Math.min(1, received / total) : null;
     });
   }
 
@@ -164,17 +167,25 @@ class DiscoverState {
     return app.wallpapers.find((w) => w.manifest.id === item.wallpaper_id) ?? null;
   }
 
-  /** Adds a result to the library; with `show`, puts it on the desktop as well. */
+  /**
+   * Adds a result to the library; with `show`, puts it on the desktop as well, also when it is
+   * already being downloaded.
+   */
   async add(item: OnlineItem, variant = item.default_variant, show = false): Promise<void> {
     const id = item.wallpaper_id;
-    if (id in this.downloads) return;
+    const running = this.downloads[id];
+    if (running) {
+      running.show ||= show;
+      return;
+    }
     let entry = this.installed(item);
     if (!entry) {
       this.#listen();
-      this.downloads[id] = { fraction: item.thumb_is_file ? null : 0 };
+      this.downloads[id] = { fraction: item.thumb_is_file ? null : 0, show };
       try {
         entry = await api.onlineAdd($state.snapshot(item) as OnlineItem, variant);
         await app.refreshLibrary();
+        show = this.downloads[id].show;
         if (!show) toast('success', t('discover.added', { name: item.title }));
       } catch (error) {
         toast('error', t('discover.failed', { name: item.title, error: errorMessage(error) }));
