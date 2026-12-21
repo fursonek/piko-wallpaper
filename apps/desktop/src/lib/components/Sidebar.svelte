@@ -4,7 +4,7 @@
   drags the window.
 -->
 <script lang="ts">
-  import { Compass, Film, Image, LayoutGrid, LoaderCircle, Pause, Play, Power, Settings, Sparkles } from '@lucide/svelte';
+  import { Compass, Film, Globe, Image, Layers, LayoutGrid, LoaderCircle, Pause, Play, Power, Settings, Sparkles } from '@lucide/svelte';
   import type { Component } from 'svelte';
   import { app } from '../app.svelte';
   import { t } from '../i18n.svelte';
@@ -12,10 +12,12 @@
 
   type Item = { key: string; label: string; icon: Component<{ size?: number }>; count?: number; indent?: boolean; go: () => void };
 
-  const kindIcons: Partial<Record<WallpaperKind, Component<{ size?: number }>>> = {
+  const kindIcons: Record<WallpaperKind, Component<{ size?: number }>> = {
     image: Image,
     video: Film,
     shader: Sparkles,
+    web: Globe,
+    scene: Layers,
   };
 
   const counts = $derived.by(() => {
@@ -35,7 +37,7 @@
     ...(counts.size > 1 ? WALLPAPER_KINDS.filter((k) => counts.has(k)) : []).map((k) => ({
       key: `library:${k}`,
       label: t(`kind.${k}`),
-      icon: kindIcons[k] ?? Sparkles,
+      icon: kindIcons[k],
       count: counts.get(k),
       indent: true,
       go: () => show(k),
