@@ -5,7 +5,8 @@ How a version of Piko Wallpaper goes from the repository to users.
 ## Before tagging
 
 1. `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings` and
-   `cargo test --workspace` pass. In `apps/desktop`: `pnpm check` passes.
+   `cargo test --workspace` pass. In `apps/desktop`: `pnpm check` passes. The same cargo
+   checks pass in `apps/desktop/src-tauri`, which is a workspace of its own.
 2. The version is the same in three places: `[workspace.package] version` in the root
    `Cargo.toml`, `version` in `apps/desktop/src-tauri/tauri.conf.json` and
    `apps/desktop/src-tauri/Cargo.toml`, and `version` in `apps/desktop/package.json`.

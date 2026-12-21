@@ -39,6 +39,11 @@ pnpm check         # svelte-check / TypeScript
 pnpm build         # frontend production build
 ```
 
+`src-tauri` is a Cargo workspace of its own, so the commands above do not reach it. CI runs
+`cargo fmt --check`, `cargo clippy --all-targets -- -D warnings` and `cargo test` there too.
+It needs the frontend build and the engine binaries: run `pnpm build` and
+`node scripts/prepare-sidecars.mjs --debug` first.
+
 Useful while developing:
 
 - `cargo run -p piko-cli --example cli_mock_daemon` starts an in-memory stand-in daemon, so
@@ -66,13 +71,15 @@ Useful while developing:
 | `piko-render` | wgpu rendering of shader wallpapers; image wallpapers are laid out on the CPU. |
 | `piko-video` | Video playback through the OS decoder. |
 | `piko-clock` | The clock drawn over the wallpaper (Direct2D and DirectWrite). |
+| `piko-web` | Web wallpapers in a sandboxed WebView2, served from their folder over `piko://`. |
+| `piko-audio` | The spectrum of the sound output, for wallpapers that react to music. |
 | `piko-rules` | Pure playback-rule logic (run, throttle, pause). Fully unit-testable. |
 | `piko-daemon` | The engine binary that ties everything together. |
 | `piko-cli` | The `piko` command-line client. |
 | `apps/desktop` | Tauri 2 + Svelte 5 UI, a client of the daemon like the CLI. |
 
 Keep dependencies pointing downwards: `piko-core` depends on nothing internal, clients depend
-on `piko-ipc`, and only the daemon depends on the platform, render and video crates.
+on `piko-ipc`, and only the daemon depends on the crates that draw, play or listen.
 
 ## Coding standards
 
