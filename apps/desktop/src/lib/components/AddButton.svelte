@@ -12,7 +12,7 @@
 
   const IMAGES = ['png', 'jpg', 'jpeg', 'webp', 'gif', 'bmp'];
   const VIDEOS = ['mp4', 'webm', 'mkv', 'mov', 'm4v', 'avi', 'wmv'];
-  const SHADERS = ['wgsl', 'glsl', 'frag'];
+  const SHADERS = ['wgsl'];
   const WEB = ['html', 'htm'];
 
   let menuOpen = $state(false);

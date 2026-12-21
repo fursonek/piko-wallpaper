@@ -38,7 +38,7 @@ impl WallpaperKind {
         match ext.to_ascii_lowercase().as_str() {
             "png" | "jpg" | "jpeg" | "webp" | "bmp" | "gif" => Some(Self::Image),
             "mp4" | "webm" | "mkv" | "mov" | "m4v" | "avi" | "wmv" => Some(Self::Video),
-            "wgsl" | "glsl" | "frag" => Some(Self::Shader),
+            "wgsl" => Some(Self::Shader),
             "html" | "htm" => Some(Self::Web),
             _ => None,
         }

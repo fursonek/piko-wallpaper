@@ -12,6 +12,11 @@ format and the IPC protocol.
 - The app and `piko status` say why a monitor has no wallpaper when the one it was given
   cannot be shown.
 
+### Changed
+
+- GLSL files (`.glsl`, `.frag`) are refused when they are added, with a message that says
+  why. They were accepted before, but only WGSL shaders can be shown.
+
 ### Fixed
 
 - Importing a wallpaper folder no longer deletes the installed version first. An import
@@ -29,7 +34,7 @@ format and the IPC protocol.
 - Importing a new version of a wallpaper folder updates it where it is already on screen.
 - A video that cannot be played is also taken off monitors plugged in later.
 - The settings of a web wallpaper are shown in the app, text ones included. They could
-  only be changed with `piko property`.
+  only be changed with `piko prop`.
 - Double-clicking a result in Discover puts it on the desktop once it is downloaded,
   instead of only adding it to the library.
 - Settings changed with `piko` while the app is open show up in it when it is focused.

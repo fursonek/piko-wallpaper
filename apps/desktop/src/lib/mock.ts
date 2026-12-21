@@ -174,7 +174,7 @@ function importPath(path: string): ImportOutcome {
   const kinds: Record<string, WallpaperKind> = {
     png: 'image', jpg: 'image', jpeg: 'image', webp: 'image', gif: 'image', bmp: 'image',
     mp4: 'video', webm: 'video', mkv: 'video', mov: 'video',
-    wgsl: 'shader', glsl: 'shader', frag: 'shader', html: 'web', htm: 'web',
+    wgsl: 'shader', html: 'web', htm: 'web',
   };
   const type = kinds[ext];
   if (!type) return { path, wallpaper: null, error: `unsupported file type \`.${ext}\`` };

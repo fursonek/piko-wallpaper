@@ -278,6 +278,9 @@ impl Library {
 /// The wallpaper kind and file name of a media file, judged by its extension.
 fn media_file(source: &Path) -> anyhow::Result<(WallpaperKind, &str)> {
     let ext = source.extension().and_then(|e| e.to_str()).unwrap_or_default();
+    if ["glsl", "frag"].iter().any(|glsl| ext.eq_ignore_ascii_case(glsl)) {
+        bail!("GLSL shaders are not supported yet, only WGSL ones");
+    }
     let kind = WallpaperKind::from_extension(ext)
         .with_context(|| format!("unsupported file type `.{ext}`"))?;
     let file_name =
@@ -454,8 +457,12 @@ mod tests {
     #[test]
     fn import_rejects_unknown_types() {
         let tmp = tempfile::tempdir().unwrap();
-        let src = tmp.path().join("notes.txt");
-        std::fs::write(&src, b"x").unwrap();
-        assert!(Library::new(tmp.path().join("lib")).import(&src).is_err());
+        let library = Library::new(tmp.path().join("lib"));
+        for name in ["notes.txt", "clouds.glsl", "Clouds.FRAG"] {
+            let src = tmp.path().join(name);
+            std::fs::write(&src, b"x").unwrap();
+            assert!(library.import(&src).is_err(), "{name}");
+        }
+        assert!(library.scan().is_empty());
     }
 }

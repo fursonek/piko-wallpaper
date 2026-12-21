@@ -58,7 +58,7 @@ in the manifest. The reference engine does this for shader wallpapers: it render
 |---|---|
 | `png`, `jpg`, `jpeg`, `webp`, `bmp`, `gif` | `image` |
 | `mp4`, `webm`, `mkv`, `mov`, `m4v`, `avi`, `wmv` | `video` |
-| `wgsl`, `glsl`, `frag` | `shader` |
+| `wgsl` | `shader` |
 | `html`, `htm` | `web` |
 
 ## 2. The manifest
