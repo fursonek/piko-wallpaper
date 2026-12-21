@@ -396,6 +396,17 @@
   }
 }
 
+/* For what should only be seen when the wait turns out to be a long one. */
+.appear-late {
+  animation: appear 200ms 250ms both;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

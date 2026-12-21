@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Search, X } from '@lucide/svelte';
+  import { LoaderCircle, Search, X } from '@lucide/svelte';
   import { flip } from 'svelte/animate';
   import { cubicOut } from 'svelte/easing';
   import { fly } from 'svelte/transition';
@@ -90,6 +90,12 @@
 <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
   {#if app.connection === 'disconnected' && app.wallpapers.length === 0}
     <EngineOffline />
+  {:else if !app.loaded}
+    <!-- Shown after a moment: a running engine answers sooner than that. -->
+    <div class="appear-late flex flex-1 items-center justify-center gap-2 text-muted" role="status">
+      <LoaderCircle size={15} class="animate-spin" />
+      {t(app.connection === 'starting' ? 'engine.starting' : 'engine.connecting')}
+    </div>
   {:else}
     <div class="shrink-0 px-5 pt-5 transition-[padding] duration-[420ms] ease-out-soft {app.selected ? 'pr-[364px]' : ''}">
       <MonitorsStrip />

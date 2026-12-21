@@ -34,6 +34,8 @@ class AppState {
   connection = $state<Connection>('connecting');
   status = $state<Status | null>(null);
   wallpapers = $state<WallpaperEntry[]>([]);
+  /** Whether the engine has listed the library yet; until then an empty one means nothing. */
+  loaded = $state(false);
   config = $state<Config | null>(null);
   saveState = $state<SaveState>('idle');
   view = $state<View>('library');
@@ -100,8 +102,8 @@ class AppState {
       this.lastError = null;
       this.startError = null;
       if (!wasConnected) await this.#onConnected(status);
-      else if (status.monitors.some((m) => m.wallpaper && !this.#known(m.wallpaper))) {
-        // Something was imported from elsewhere (the CLI): pick it up.
+      else if (!this.loaded || status.monitors.some((m) => m.wallpaper && !this.#known(m.wallpaper))) {
+        // The first listing failed, or something was imported from elsewhere (the CLI).
         await this.refreshLibrary();
       }
       if (this.targetMonitor && !status.monitors.some((m) => m.id === this.targetMonitor)) {
@@ -165,6 +167,7 @@ class AppState {
   async refreshLibrary() {
     try {
       this.wallpapers = await api.listWallpapers();
+      this.loaded = true;
       if (this.selectedId && !this.#known(this.selectedId)) this.selectedId = null;
     } catch (error) {
       this.lastError = errorMessage(error);

@@ -58,6 +58,8 @@ format and the IPC protocol.
   was ignored.
 - Discover finds Wallpaper Engine's wallpapers when Steam is installed outside Program
   Files.
+- While the engine starts, the app says so instead of showing an empty library and no
+  displays.
 
 ## [0.4.0] - 2026-12-17
 

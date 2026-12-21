@@ -31,7 +31,7 @@
       key: 'library:all',
       label: t('nav.library'),
       icon: LayoutGrid,
-      count: app.wallpapers.length,
+      count: app.loaded ? app.wallpapers.length : undefined,
       go: () => show('all'),
     },
     ...(counts.size > 1 ? WALLPAPER_KINDS.filter((k) => counts.has(k)) : []).map((k) => ({
