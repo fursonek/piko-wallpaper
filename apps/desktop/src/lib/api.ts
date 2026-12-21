@@ -67,11 +67,11 @@ export const api = {
   resetProperties: (wallpaper: string) => call<void>('reset_properties', { wallpaper }),
   /** Names of the installed fonts the clock can use. */
   listFonts: () => call<string[]>('list_fonts'),
-  /** Searches one source of wallpapers. */
   /** Looks for a newer version of the app; `null` when this is the newest. */
   checkUpdate: () => call<{ version: string; current: string } | null>('check_update'),
   /** Downloads and installs the newer version; the app restarts. */
   installUpdate: () => call<void>('install_update'),
+  /** Searches one source of wallpapers. */
   onlineSearch: (query: OnlineQuery) => call<OnlinePage>('online_search', { query }),
   /** Downloads a search result and adds it to the library. */
   onlineAdd: (item: OnlineItem, variant: number) => call<WallpaperEntry>('online_add', { item, variant }),

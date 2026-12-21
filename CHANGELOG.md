@@ -32,6 +32,7 @@ format and the IPC protocol.
   only be changed with `piko property`.
 - Double-clicking a result in Discover puts it on the desktop once it is downloaded,
   instead of only adding it to the library.
+- Settings changed with `piko` while the app is open show up in it when it is focused.
 
 ## [0.4.0] - 2026-12-17
 

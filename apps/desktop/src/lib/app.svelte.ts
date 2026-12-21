@@ -68,7 +68,9 @@ class AppState {
   async init() {
     document.addEventListener('visibilitychange', () => this.#updatePolling());
     window.addEventListener('focus', () => {
-      if (this.connection === 'connected') void this.refreshLibrary();
+      if (this.connection !== 'connected') return;
+      void this.refreshLibrary();
+      if (!this.#editing()) void this.loadConfig();
     });
     const ok = await this.poll();
     if (!ok) await this.startEngine({ quiet: true });
@@ -169,9 +171,20 @@ class AppState {
     }
   }
 
+  /** `true` while something the user changed here has not reached the engine yet. */
+  #editing() {
+    return (
+      this.saveState === 'saving' ||
+      !!(this.#saveTimer || this.#clockTimer || this.#rotationTimer) ||
+      this.#propertyTimers.size > 0
+    );
+  }
+
+  /** Reads the configuration, which the command line may have changed too. */
   async loadConfig() {
     try {
       const config = await api.getConfig();
+      if (this.config && this.#editing()) return;
       config.properties ??= {};
       // An engine from before playlists does not send this.
       config.rotation ??= { mode: 'off', wallpapers: [], interval_minutes: 30, shuffle: false, schedule: [] };
@@ -408,9 +421,8 @@ class AppState {
     if (!this.config) return;
     const snapshot = $state.snapshot(this.config as unknown) as Config;
     try {
-      // `set_config` replaces the whole configuration, but the Settings view only owns
-      // `general` and `playback`. Per-monitor assignments change through set/clear_wallpaper
-      // (here or from the CLI), so take the engine's current ones instead of our stale copy.
+      // Only what this view owns: the rest has requests of its own, or may have been changed
+      // by the command line since it was read.
       await api.updateSettings(snapshot.general, snapshot.playback);
       this.#savedConfig = snapshot;
       if (!this.#saveTimer) this.saveState = 'saved';
