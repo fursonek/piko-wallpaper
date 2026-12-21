@@ -657,17 +657,11 @@ default = "drizzle"
         let out = h.run(false, prop(None, None, false)).unwrap();
         assert_eq!(
             out,
-            "Rain
-
-\
-             NAME   VALUE    ALLOWED         LABEL
-\
-             mode   drizzle  drizzle, storm  Mode
-\
-             speed  2.5      0.1 to 3        Speed
-\
-             tint   #88aaff  #rrggbb         Tint
-"
+            "Rain\n\n\
+             NAME   VALUE    ALLOWED         LABEL\n\
+             mode   drizzle  drizzle, storm  Mode\n\
+             speed  2.5      0.1 to 3        Speed\n\
+             tint   #88aaff  #rrggbb         Tint\n"
         );
 
         let mut h = Harness::running(responses);
@@ -734,11 +728,7 @@ default = "drizzle"
         config.clock.position = ClockPosition::BottomRight;
         let mut h = Harness::running(vec![Response::Config(Box::new(config)), Response::Ok]);
         let cmd = Command::Clock { state: "toggle".into() };
-        assert_eq!(
-            h.run(false, cmd).unwrap(),
-            "Clock shown.
-"
-        );
+        assert_eq!(h.run(false, cmd).unwrap(), "Clock shown.\n");
         let expected =
             Clock { enabled: true, position: ClockPosition::BottomRight, ..Default::default() };
         assert_eq!(h.requests(), vec![Request::GetConfig, Request::SetClock { clock: expected }]);
@@ -758,8 +748,7 @@ default = "drizzle"
         };
         assert_eq!(
             h.run(false, cmd).unwrap(),
-            "Playlist on: a new wallpaper every 5 minutes, at random.
-"
+            "Playlist on: a new wallpaper every 5 minutes, at random.\n"
         );
         let expected = Rotation {
             mode: RotationMode::Playlist,
@@ -778,13 +767,7 @@ default = "drizzle"
     fn next_says_what_is_shown() {
         let mut h = Harness::running(vec![Response::Ok, status(false)]);
         let out = h.run(false, Command::Next).unwrap();
-        assert!(
-            out.starts_with("Now showing ")
-                || out
-                    == "Switched.
-",
-            "{out}"
-        );
+        assert!(out.starts_with("Now showing ") || out == "Switched.\n", "{out}");
         assert_eq!(h.requests(), vec![Request::NextWallpaper, Request::Status]);
     }
 
@@ -835,11 +818,7 @@ default = "drizzle"
         let mut h = Harness::running(vec![Response::error("nope")]);
         let (result, out) = h.run_full(true, Command::Pause);
         assert!(result.is_err());
-        assert_eq!(
-            out,
-            "{\"result\":\"error\",\"data\":{\"message\":\"nope\"}}
-"
-        );
+        assert_eq!(out, "{\"result\":\"error\",\"data\":{\"message\":\"nope\"}}\n");
     }
 
     #[test]

@@ -148,74 +148,21 @@ mod tests {
         let manifest = library.join("piko.test").join(MANIFEST_FILE);
         let read = || std::fs::read_to_string(&manifest).unwrap();
 
-        install(
-            &bundled(
-                "version = \"1.0.0\"
-",
-            ),
-            &root,
-            &library,
-        );
-        assert_eq!(
-            read(),
-            "version = \"1.0.0\"
-"
-        );
+        install(&bundled("version = \"1.0.0\"\n"), &root, &library);
+        assert_eq!(read(), "version = \"1.0.0\"\n");
 
         // What the engine adds to an installed manifest goes away with the old version.
-        std::fs::write(
-            &manifest,
-            "version = \"1.0.0\"
-preview = \"preview.png\"
-",
-        )
-        .unwrap();
-        install(
-            &bundled(
-                "version = \"1.0.0\"
-",
-            ),
-            &root,
-            &library,
-        );
+        std::fs::write(&manifest, "version = \"1.0.0\"\npreview = \"preview.png\"\n").unwrap();
+        install(&bundled("version = \"1.0.0\"\n"), &root, &library);
         assert!(read().contains("preview"));
-        install(
-            &bundled(
-                "version = \"1.10.0\"
-",
-            ),
-            &root,
-            &library,
-        );
-        assert_eq!(
-            read(),
-            "version = \"1.10.0\"
-"
-        );
+        install(&bundled("version = \"1.10.0\"\n"), &root, &library);
+        assert_eq!(read(), "version = \"1.10.0\"\n");
 
         // Never downgraded, and not brought back once the user removed it.
-        install(
-            &bundled(
-                "version = \"1.9.0\"
-",
-            ),
-            &root,
-            &library,
-        );
-        assert_eq!(
-            read(),
-            "version = \"1.10.0\"
-"
-        );
+        install(&bundled("version = \"1.9.0\"\n"), &root, &library);
+        assert_eq!(read(), "version = \"1.10.0\"\n");
         std::fs::remove_dir_all(library.join("piko.test")).unwrap();
-        install(
-            &bundled(
-                "version = \"2.0.0\"
-",
-            ),
-            &root,
-            &library,
-        );
+        install(&bundled("version = \"2.0.0\"\n"), &root, &library);
         assert!(!manifest.exists());
 
         std::fs::remove_dir_all(&root).unwrap();
