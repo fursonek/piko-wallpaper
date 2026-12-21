@@ -53,6 +53,8 @@ format and the IPC protocol.
   load the whole file into memory.
 - Web wallpapers whose entry file has a space, `#` or `%` in its name, or starts with
   `./`, open.
+- Photos taken with the camera turned are shown upright. The rotation stored in the file
+  was ignored.
 
 ## [0.4.0] - 2026-12-17
 

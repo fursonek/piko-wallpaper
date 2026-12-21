@@ -2,10 +2,12 @@
 //! handed to the compositor as it is, so showing an image takes no GPU device or rendering of
 //! ours after loading.
 
+use std::io::{BufRead, Seek};
 use std::path::Path;
 
-use image::DynamicImage;
 use image::imageops::FilterType;
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageReader, ImageResult, Limits};
 use piko_core::FitMode;
 
 use crate::RenderError;
@@ -13,13 +15,27 @@ use crate::RenderError;
 /// Decodes the image at `path` and lays it out on a black canvas of `size` pixels the way
 /// `fit` says. Returns opaque BGRA pixels, top row first.
 pub fn fit_image(path: &Path, fit: FitMode, size: (u32, u32)) -> Result<Vec<u8>, RenderError> {
-    let image = image::ImageReader::open(path)
-        .map_err(|source| RenderError::Io { path: path.to_owned(), source })?
-        .with_guessed_format()
-        .map_err(|source| RenderError::Io { path: path.to_owned(), source })?
-        .decode()
-        .map_err(|e| RenderError::Image(e.to_string()))?;
+    let reader = ImageReader::open(path)
+        .and_then(|reader| reader.with_guessed_format())
+        .map_err(|source| RenderError::Io { path: path.to_owned(), source })?;
+    let image = decode_upright(reader).map_err(|e| RenderError::Image(e.to_string()))?;
     Ok(lay_out(image, fit, size))
+}
+
+/// Decodes an image and turns it the right way up: cameras and phones store a photo as the
+/// sensor saw it, with a note saying how to turn it.
+fn decode_upright<R: BufRead + Seek>(reader: ImageReader<R>) -> ImageResult<DynamicImage> {
+    let mut decoder = reader.into_decoder()?;
+    // As `ImageReader::decode` does: an image is refused rather than decoded into more memory
+    // than is reasonable.
+    let mut limits = Limits::default();
+    limits.reserve(decoder.total_bytes())?;
+    decoder.set_limits(limits)?;
+    // A photo with a damaged note is still worth showing.
+    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
+    let mut image = DynamicImage::from_decoder(decoder)?;
+    image.apply_orientation(orientation);
+    Ok(image)
 }
 
 fn lay_out(image: DynamicImage, fit: FitMode, (width, height): (u32, u32)) -> Vec<u8> {
@@ -149,6 +165,34 @@ mod tests {
         let large = place(FitMode::Center, (3840, 2160), (1920, 1080)).unwrap();
         assert_eq!(large.source, rect(960, 540, 1920, 1080));
         assert_eq!(large.target, rect(0, 0, 1920, 1080));
+    }
+
+    #[test]
+    fn photos_are_turned_the_right_way_up() {
+        use image::{ExtendedColorType, ImageEncoder, codecs::jpeg::JpegEncoder};
+
+        // 32x16, dark on the left and bright on the right.
+        let mut pixels = Vec::new();
+        for _ in 0..16 {
+            pixels.extend((0..32).map(|x| if x < 16 { 20 } else { 230 }));
+        }
+        // The smallest EXIF block there is: one entry, the orientation.
+        let photo = |orientation: u8| {
+            let mut exif = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
+            exif.extend([orientation, 0, 0, 0, 0, 0, 0, 0]);
+            let mut file = Vec::new();
+            let mut encoder = JpegEncoder::new_with_quality(&mut file, 95);
+            encoder.set_exif_metadata(exif).unwrap();
+            encoder.write_image(&pixels, 32, 16, ExtendedColorType::L8).unwrap();
+            let reader = ImageReader::new(std::io::Cursor::new(file)).with_guessed_format();
+            decode_upright(reader.unwrap()).unwrap().into_luma8()
+        };
+        let upright = photo(1);
+        assert_eq!(upright.dimensions(), (32, 16));
+        // Turned a quarter clockwise, the dark left side ends up at the top.
+        let turned = photo(6);
+        assert_eq!(turned.dimensions(), (16, 32));
+        assert!(turned.get_pixel(8, 4).0[0] < 60 && turned.get_pixel(8, 28).0[0] > 200);
     }
 
     #[test]
