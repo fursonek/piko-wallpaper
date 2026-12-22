@@ -7,6 +7,8 @@ format and the IPC protocol.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-22
+
 ### Added
 
 - The app and `piko status` say why a monitor has no wallpaper when the one it was given
@@ -189,6 +191,7 @@ The first version. Windows 10 and 11.
 - Scene, web and application wallpapers of Wallpaper Engine cannot be imported.
 - Web and scene wallpapers are defined in the format but not implemented.
 
+[0.5.0]: https://github.com/fursonek/piko-wallpaper/releases/tag/v0.5.0
 [0.4.0]: https://github.com/fursonek/piko-wallpaper/releases/tag/v0.4.0
 [0.3.0]: https://github.com/fursonek/piko-wallpaper/releases/tag/v0.3.0
 [0.2.0]: https://github.com/fursonek/piko-wallpaper/releases/tag/v0.2.0

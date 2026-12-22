@@ -2593,7 +2593,7 @@ dependencies = [
 
 [[package]]
 name = "piko-clock"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "piko-core",
  "thiserror 2.0.21",
@@ -2603,7 +2603,7 @@ dependencies = [
 
 [[package]]
 name = "piko-core"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "directories",
@@ -2615,7 +2615,7 @@ dependencies = [
 
 [[package]]
 name = "piko-ipc"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "interprocess",
@@ -2628,7 +2628,7 @@ dependencies = [
 
 [[package]]
 name = "piko-wallpaper-desktop"
-version = "0.4.0"
+version = "0.5.0"
 dependencies = [
  "anyhow",
  "piko-clock",
